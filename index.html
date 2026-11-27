@@ -25,7 +25,7 @@ h1{font-size:34px;font-weight:700;letter-spacing:-.03em;margin:28px 4px 4px}
 .row input{border:0;background:none;outline:0;font:inherit;color:var(--ink);text-align:right;width:52%;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .row input::placeholder{color:var(--ink3)}
 .pre{color:var(--ink2)}
-.btns{display:flex;gap:10px;padding:12px 16px 4px}
+.drop{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;padding:14px 16px;font:inherit;font-weight:600;color:var(--blue);cursor:pointer;text-align:left;transition:opacity .15s}.drop:active{opacity:.5}.drop .ic{width:34px;height:34px}.btns{display:flex;gap:10px;padding:12px 16px 4px}
 .chip{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--fill);color:var(--blue);border:0;border-radius:12px;padding:12px;font:inherit;font-weight:600;font-size:16px;cursor:pointer;transition:transform .1s,opacity .15s}
 .chip:active{transform:scale(.97);opacity:.7}.chip svg{width:19px;height:19px}
 textarea{display:block;width:calc(100% - 32px);margin:10px 16px 12px;height:96px;border:0;background:var(--fill);border-radius:12px;padding:12px;font:13px/1.4 ui-monospace,"SF Mono",Menlo,monospace;color:var(--ink);resize:none;outline:0}
@@ -54,17 +54,13 @@ details summary{list-style:none;cursor:pointer}details summary::-webkit-details-
 @keyframes r{to{transform:rotate(360deg)}}@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 #res{display:none}
 </style></head><body><main>
-<h1>Facturas</h1><p class="sub">Pega el inventario, pon los valores y descarga el Excel.</p>
+<h1>Facturas</h1><p class="sub">Sube el inventario, pon los valores y descarga el Excel.</p>
 
 <div class="cap">Inventario de Dataico</div>
 <div class="card">
- <div class="btns">
-  <button class="chip" id="paste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>Pegar</button>
-  <button class="chip" id="pick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Subir archivo</button>
- </div>
- <input type="file" id="file" accept=".tsv,.txt,.csv,text/*" hidden>
- <textarea id="inv" placeholder="…o pega aquí el texto copiado de Dataico" spellcheck="false"></textarea>
- <div class="state" id="state">Sin inventario todavía</div>
+ <button class="drop" id="pick"><span class="ic" style="background:#007aff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></span><span id="fn">Subir archivo del inventario</span></button>
+ <input type="file" id="file" accept=".xlsx,.csv,.tsv,.txt,text/*" hidden>
+ <div class="state" id="state">Sube el archivo para empezar</div>
 </div>
 
 <div class="cap">Valores a facturar</div>
@@ -77,6 +73,11 @@ details summary{list-style:none;cursor:pointer}details summary::-webkit-details-
 </main>
 <div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
+var VERSION="2026-11-27a";
+/* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
+function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
+ if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
+document.addEventListener("visibilitychange",function(){if(!document.hidden)revisar()});setInterval(revisar,300000);revisar();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
 const C={sin_iva:["0105","0621","0497","2503","0450","0517","0532","1426","1424","1408"],gravado:["4737","4768","4403","4732","6099","1063","4767","7216"],
 min_stock:50,sin_iva_rango:[100000,1000000],gravado_rango:[80000,300000],pA:.73,pB:.88};
@@ -121,17 +122,23 @@ async function excel(G){
  return new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 const $=id=>document.getElementById(id);
 let I={},blob=null,fname='';
-const parseInv=t=>{const o={};t.replace(/^﻿/,'').split('\n').forEach(l=>{const p=l.replace(/\r$/,'').split('\t');if(p.length>=3&&p[0].trim().toLowerCase()!='ref'){const v=num(p[2]);if(!isNaN(v))o[p[0].trim()]=Math.trunc(v)}});return o};
+let TXT='';const parseInv=t=>{const o={};t.replace(/^﻿/,'').split('\n').forEach(l=>{const p=l.replace(/\r$/,'').split('\t');if(p.length>=3&&p[0].trim().toLowerCase()!='ref'){const v=num(p[2]);if(!isNaN(v))o[p[0].trim()]=Math.trunc(v)}});return o};
 const dig=s=>parseInt(String(s).replace(/\D/g,''))||0;
-function refresh(){I=parseInv($('inv').value);const n=Object.keys(I).length,used=[...C.sin_iva,...C.gravado].filter(k=>k in I).length,s=$('state');
- if(n){s.className='state ok';s.innerHTML='✓ <b>'+n+'</b> productos leídos · '+used+' de 18 son de regalo'}else{s.className='state';s.textContent='Sin inventario todavía'}
+function refresh(){I=parseInv(TXT);const n=Object.keys(I).length,used=[...C.sin_iva,...C.gravado].filter(k=>k in I).length,s=$('state');
+ if(n){s.className='state ok';s.innerHTML='✓ <b>'+n+'</b> productos leídos · '+used+' de 18 son de regalo'}else{s.className='state';s.textContent='Sube el archivo para empezar'}
  $('go').disabled=!(n&&(dig($('sin').value)||dig($('grav').value)));reset()}
-function reset(){blob=null;$('res').style.display='none';$('go').className='go';$('go').textContent='Generar facturas'}
+function reset(){if(window.__pend&&!Object.keys(I).length)location.reload();blob=null;$('res').style.display='none';$('go').className='go';$('go').textContent='Generar facturas'}
 ['sin','grav'].forEach(id=>$(id).addEventListener('input',e=>{const d=dig(e.target.value);e.target.value=d?d.toLocaleString('es-CO'):'';refresh()}));
-$('inv').addEventListener('input',refresh);
 $('pick').onclick=()=>$('file').click();
-$('file').onchange=async e=>{if(e.target.files[0]){$('inv').value=await e.target.files[0].text();refresh()}};
-$('paste').onclick=async()=>{try{$('inv').value=await navigator.clipboard.readText();refresh();if(!Object.keys(I).length)$('inv').focus()}catch(e){$('inv').focus();$('state').textContent='Mantén presionado el recuadro de abajo y elige Pegar'}};
+async function leer(f){
+ if(/\.xlsx$/i.test(f.name)){const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());const ws=wb.worksheets[0];const L=[];
+  ws.eachRow(r=>{const c=i=>{let v=r.getCell(i).value;if(v&&typeof v==='object')v=v.result!==undefined?v.result:(v.text||'');return v==null?'':v};
+   const q=c(3);L.push([c(1),c(2),typeof q==='number'?String(q).replace('.',','):q].join('\t'))});return L.join('\n')}
+ const t=await f.text(),h=t.split('\n')[0];const d=h.includes('\t')?'\t':h.includes(';')?';':',';
+ return d==='\t'?t:t.split('\n').map(l=>l.split(d).map(x=>x.replace(/^"|"$/g,'')).join('\t')).join('\n')}
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ try{TXT=await leer(f);$('fn').textContent=f.name}catch(x){TXT='';$('fn').textContent='Subir archivo del inventario'}
+ refresh();e.target.value=''};
 function render(G,avisos){
  const sum=f=>G.filter(g=>f(g[0])).reduce((a,g)=>a+g[1],0),cnt=f=>G.filter(g=>f(g[0])).length,S=t=>t!='Con IVA',V=t=>t=='Con IVA';
  const use={};G.forEach(g=>{for(const k in g[2])use[k]=(use[k]||0)+g[2][k]});
