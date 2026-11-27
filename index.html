@@ -1,0 +1,69 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Facturas</title>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<style>body{font:16px -apple-system,Helvetica,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;color:#1d1d1f}
+h1{font-weight:600}label{display:block;margin:18px 0 6px;font-weight:600}textarea,input[type=text]{width:100%;box-sizing:border-box;padding:10px;border:1px solid #c7c7cc;border-radius:10px;font:14px ui-monospace,Menlo,monospace}
+textarea{height:220px}.row{display:flex;gap:16px}.row>div{flex:1}button{margin-top:22px;background:#0071e3;color:#fff;border:0;border-radius:10px;padding:12px 26px;font-size:16px;cursor:pointer}
+pre{background:#f5f5f7;padding:14px;border-radius:10px;white-space:pre-wrap}.err{color:#b00020}</style></head><body>
+<h1>Facturas</h1>
+<label>Inventario (pégalo de Dataico o sube el archivo)</label>
+<textarea id="inv" placeholder="REF&#9;DESCRIPCION&#9;CANTIDAD&#9;COSTO_UNITARIO&#9;ALMACEN"></textarea>
+<input type="file" id="file" style="margin-top:8px">
+<div class="row"><div><label>Valor sin IVA</label><input type="text" id="sin" placeholder="34000000"></div>
+<div><label>Valor con IVA</label><input type="text" id="grav" placeholder="3000000"></div></div>
+<button id="go">Generar Excel</button><div id="out"></div>
+<script>
+const C={sin_iva:["0105","0621","0497","2503","0450","0517","0532","1426","1424","1408"],gravado:["4737","4768","4403","4732","6099","1063","4767","7216"],
+min_stock:50,sin_iva_rango:[100000,1000000],gravado_rango:[80000,300000],pA:.73,pB:.88};
+const CAT={"4768":["PQ YAGUR BOLSA 200 GX6U",7700],"4767":["PQ YAGUR BOLSA 150GX10U",9950],"4737":["PAQ SUPERBOOM HOJUELAS AZUCARADAS 170GX3",9000],"4732":["SUPERBOOM HOJUELAS AZUCARADAS 170G",3150],"4403":["YOGURKID CEREAL AZUC MELO COLANTA X132G",2100],"2503":["QUESO CREMA X 150 GR",3800],"1426":["QUESITO COLANTA X 380G",8250],"1424":["QUESITO MONTEFRIO X 380G",7700],"1408":["QUESITO MONTEFRIO X 200G",4250],"1063":["AVENA UHT COLANTA BOL X200ML X6U",10200],"0621":["LECHE UHT ENTMONTEFRIO BOLS 900X6 X 5400 ML",21850],"0532":["LECHE POLVO ENTERA COLANTA X900G",30250],"0517":["LECHE POLVO ENT X 200 GR",7400],"0497":["LUHT DESLACTOSADA COLANTA BOLSA X 1000 ML",4800],"0105":["L.PAST ENTERA COLANTA BOL X1000ML",3500],"7216":["CHORIZO TERNERA COLANTA DPACK X100G",3850],"6099":["TAMPICO X 330",1500],"0450":["LECHE UHT ENTERA BOLSA 400ML",1800]};
+const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1)), rf=(a,b)=>a+Math.random()*(b-a), P=k=>CAT[k][1];
+const money=n=>'$'+Math.round(n).toLocaleString('es-CO');
+const num=s=>s.trim()?parseFloat(s.replace(/\./g,'').replace(',','.')):0;
+function wchoice(sk,w){let t=w.reduce((a,b)=>a+b,0),r=Math.random()*t;for(let i=0;i<sk.length;i++){r-=w[i];if(r<0)return sk[i]}return sk[sk.length-1]}
+function sample(arr,n){const a=[...arr];for(let i=a.length-1;i>0;i--){const j=ri(0,i);[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,n)}
+function generar(inv,sinT,gravT){
+ const avisos=[],sin=C.sin_iva.filter(k=>(inv[k]||0)>C.min_stock&&CAT[k]),grav=C.gravado.filter(k=>(inv[k]||0)>C.min_stock&&CAT[k]);
+ [...C.sin_iva,...C.gravado].forEach(k=>{if(!sin.includes(k)&&!grav.includes(k))avisos.push(`AVISO: ${k} sin existencias suficientes o sin precio; no se usa`)});
+ const disp={};[...sin,...grav].forEach(k=>disp[k]=inv[k]-C.min_stock);
+ const take=(q,k,n)=>{n=Math.min(n,disp[k]);if(n>0){q[k]=(q[k]||0)+n;disp[k]-=n}return Math.max(n,0)*P(k)};
+ const fill=(q,s,cap,skus,tope)=>{skus=skus.filter(k=>k in disp);const w=skus.map(k=>Math.sqrt(Math.max(disp[k],0)));if(!w.reduce((a,b)=>a+b,0))return s;
+  for(let i=0;i<400;i++){const k=wchoice(skus,w);if(disp[k]>0&&s+P(k)<=cap&&(k in q||Object.keys(q).length<tope))s+=take(q,k,1);if(cap-s<400)break}return s};
+ const gSin=cap=>{const r=Math.random(),q={};
+  if(r<C.pA&&'0105' in disp)return['A solo leche',take(q,'0105',Math.floor(cap/P('0105'))),q];
+  if(r<C.pB&&'0105' in disp&&'0621' in disp){let s=take(q,'0621',ri(5,10));s+=take(q,'0105',Math.floor((cap-s)*rf(.5,.8)/P('0105')));return['B leche+quesos',fill(q,s,cap,['2503','1408','1424','1426'],5),q]}
+  let s=0;const sk=['0497','2503','0450','0517','0532','1426','1424','1408'].filter(k=>k in disp);
+  sample(sk,Math.min(sk.length,ri(3,5))).forEach(k=>s+=take(q,k,Math.floor(cap*rf(.1,.3)/P(k))));return['C varios derivados',fill(q,s,cap,sk,8),q]};
+ const gGrav=cap=>{const q={};let s=0;sample(grav,Math.min(grav.length,ri(2,4))).forEach(k=>s+=take(q,k,Math.max(1,Math.floor(cap*rf(.15,.4)/P(k)))));return['Con IVA',fill(q,s,cap,grav,6),q]};
+ const run=(target,lo,hi,fn)=>{const out=[];let tot=0,fails=0;
+  while(tot<target*.998&&fails<200){const rem=target*1.002-tot;if(rem<lo*.5)break;let cap=Math.min(ri(lo,hi),rem);if(rem<hi*1.2&&rem-cap<lo)cap=Math.min(rem,hi);
+   const[t,s,q]=fn(cap);if(s<lo*.5){for(const k in q)disp[k]+=q[k];fails++;continue}out.push([t,s,q]);tot+=s}
+  if(tot<target*.99)avisos.push(`AVISO: no alcanzó el total pedido (${money(tot)} de ${money(target)}); faltan existencias`);return out};
+ const G=[...(sinT?run(sinT,...C.sin_iva_rango,gSin):[]),...(gravT?run(gravT,...C.gravado_rango,gGrav):[])];
+ return{G,avisos}}
+async function excel(G){
+ const wb=new ExcelJS.Workbook(),res=wb.addWorksheet('Resumen'),ws=wb.addWorksheet('Detalle');
+ res.addRow(['Factura','Tipo','IVA','Productos','Total']);G.forEach(([t,s,q],i)=>res.addRow([i+1,t,t=='Con IVA'?'Con IVA':'Sin IVA',Object.keys(q).length,s]));
+ const n=G.length+1;res.addRow([]);
+ res.addRow(['Total sin IVA',null,null,null,{formula:`SUMIF(C2:C${n},"Sin IVA",E2:E${n})`,result:G.filter(g=>g[0]!='Con IVA').reduce((a,g)=>a+g[1],0)}]);
+ res.addRow(['Total con IVA',null,null,null,{formula:`SUMIF(C2:C${n},"Con IVA",E2:E${n})`,result:G.filter(g=>g[0]=='Con IVA').reduce((a,g)=>a+g[1],0)}]);
+ res.addRow(['Total general',null,null,null,{formula:`SUM(E2:E${n})`,result:G.reduce((a,g)=>a+g[1],0)}]);
+ ws.addRow(['Factura','Tipo','Total factura','SKU','Descripción','Cantidad','Precio unit.','Subtotal']);
+ G.forEach(([t,s,q],i)=>{for(const k in q)ws.addRow([i+1,t,s,k,CAT[k][0],q[k],P(k),q[k]*P(k)])});
+ for(const s of[ws,res]){s.getRow(1).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F4E78'}};c.alignment={horizontal:'center'}});s.views=[{state:'frozen',ySplit:1}]}
+ for(let r=n+2;r<=n+4;r++)res.getRow(r).font={bold:true};
+ res.getColumn(5).numFmt='$#,##0';[3,7,8].forEach(c=>ws.getColumn(c).numFmt='$#,##0');ws.getColumn(6).numFmt='#,##0';
+ [16,22,10,11,16].forEach((w,i)=>res.getColumn(i+1).width=w);[8,20,14,8,48,10,13,14].forEach((w,i)=>ws.getColumn(i+1).width=w);
+ return new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+file.onchange=async()=>{inv.value=await file.files[0].text()};
+go.onclick=async()=>{const o=document.getElementById('out');const I={};
+ inv.value.replace(/^﻿/,'').split('\n').forEach(l=>{const p=l.replace(/\r$/,'').split('\t');if(p.length>=3&&p[0].trim().toLowerCase()!='ref'){const v=num(p[2]);if(!isNaN(v))I[p[0].trim()]=Math.trunc(v)}});
+ if(!Object.keys(I).length){o.innerHTML='<p class="err">Falta el inventario (o no se pudo leer).</p>';return}
+ const d=s=>parseInt(s.replace(/\D/g,''))||0,sT=d(sin.value),gT=d(grav.value);
+ const{G,avisos}=generar(I,sT,gT);let txt=avisos.join('\n');
+ for(const[lab,tg,f]of[['Sin IVA',sT,t=>t!='Con IVA'],['Con IVA',gT,t=>t=='Con IVA']]){const g=G.filter(x=>f(x[0]));if(g.length){const v=g.map(x=>x[1]),c={};g.forEach(x=>c[x[0]]=(c[x[0]]||0)+1);
+  txt+=`\n${lab}: ${g.length} facturas | ${money(v.reduce((a,b)=>a+b,0))} (pedido ${money(tg)}) | ${money(Math.min(...v))}–${money(Math.max(...v))} ${JSON.stringify(c)}`}}
+ const use={};G.forEach(g=>{for(const k in g[2])use[k]=(use[k]||0)+g[2][k]});
+ txt+='\nQueda (mín): '+Object.entries(use).map(([k,n])=>[k,I[k]-n]).sort((a,b)=>a[1]-b[1]).slice(0,4).map(x=>x.join(':')).join(', ');
+ const url=URL.createObjectURL(await excel(G)),nm='facturas_'+new Date().toISOString().slice(0,16).replace(/[-:T]/g,'')+'.xlsx';
+ o.innerHTML='<pre></pre><a id="dl" download="'+nm+'" href="'+url+'"><button>Descargar '+nm+'</button></a>';o.querySelector('pre').textContent=txt.trim();document.getElementById('dl').click()};
+</script></body></html>
