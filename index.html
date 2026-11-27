@@ -73,7 +73,7 @@ details summary{list-style:none;cursor:pointer}details summary::-webkit-details-
 </main>
 <div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-11-27a";
+var VERSION="2026-11-27b";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -160,7 +160,7 @@ $('go').onclick=async()=>{const b=$('go');
  await new Promise(r=>setTimeout(r,60));
  try{const{G,avisos}=generar(I,dig($('sin').value),dig($('grav').value));
   if(!G.length){$('msg').innerHTML='<div class="warn">No se pudo armar ninguna factura con ese inventario y esos valores.'+(avisos.length?'<br>'+avisos.join('<br>'):'')+'</div>';b.disabled=false;b.textContent='Generar facturas';return}
-  blob=await excel(G);fname='facturas_'+new Date().toISOString().slice(0,16).replace(/[-:T]/g,'')+'.xlsx';
+  blob=await excel(G);fname='facturas '+new Date().toLocaleDateString('es-CO',{day:'numeric',month:'long'})+'.xlsx';
   render(G,avisos);b.disabled=false;b.className='go dl';b.textContent='Descargar Excel';$('res').scrollIntoView({behavior:'smooth'})}
  catch(e){$('msg').innerHTML='<div class="err">Error: '+e.message+'</div>';b.disabled=false;b.textContent='Generar facturas'}};
 </script></body></html>
