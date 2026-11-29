@@ -73,15 +73,15 @@ details summary{list-style:none;cursor:pointer}details summary::-webkit-details-
 </main>
 <div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-11-27b";
+var VERSION="2026-11-28a";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
 document.addEventListener("visibilitychange",function(){if(!document.hidden)revisar()});setInterval(revisar,300000);revisar();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
-const C={sin_iva:["0105","0621","0497","2503","0450","0517","0532","1426","1424","1408"],gravado:["4737","4768","4403","4732","6099","1063","4767","7216"],
+const C={sin_iva:["0105","0621","0497","2503","0450","0517","0532","1426","1424","1408"],gravado:["4737","4768","4403","4732","6099","1063","4767","7216","6027","7354","6069","7225","4765","7350","4724","7241","7217"],
 min_stock:50,sin_iva_rango:[100000,1000000],gravado_rango:[80000,300000],pA:.73,pB:.88};
-const CAT={"4768":["PQ YAGUR BOLSA 200 GX6U",7700],"4767":["PQ YAGUR BOLSA 150GX10U",9950],"4737":["PAQ SUPERBOOM HOJUELAS AZUCARADAS 170GX3",9000],"4732":["SUPERBOOM HOJUELAS AZUCARADAS 170G",3150],"4403":["YOGURKID CEREAL AZUC MELO COLANTA X132G",2100],"2503":["QUESO CREMA X 150 GR",3800],"1426":["QUESITO COLANTA X 380G",8250],"1424":["QUESITO MONTEFRIO X 380G",7700],"1408":["QUESITO MONTEFRIO X 200G",4250],"1063":["AVENA UHT COLANTA BOL X200ML X6U",10200],"0621":["LECHE UHT ENTMONTEFRIO BOLS 900X6 X 5400 ML",21850],"0532":["LECHE POLVO ENTERA COLANTA X900G",30250],"0517":["LECHE POLVO ENT X 200 GR",7400],"0497":["LUHT DESLACTOSADA COLANTA BOLSA X 1000 ML",4800],"0105":["L.PAST ENTERA COLANTA BOL X1000ML",3500],"7216":["CHORIZO TERNERA COLANTA DPACK X100G",3850],"6099":["TAMPICO X 330",1500],"0450":["LECHE UHT ENTERA BOLSA 400ML",1800]};
+const CAT={"4768":["PQ YAGUR BOLSA 200 GX6U",7700],"4767":["PQ YAGUR BOLSA 150GX10U",9950],"4737":["PAQ SUPERBOOM HOJUELAS AZUCARADAS 170GX3",9000],"4732":["SUPERBOOM HOJUELAS AZUCARADAS 170G",3150],"4403":["YOGURKID CEREAL AZUC MELO COLANTA X132G",2100],"2503":["QUESO CREMA X 150 GR",3800],"1426":["QUESITO COLANTA X 380G",8250],"1424":["QUESITO MONTEFRIO X 380G",7700],"1408":["QUESITO MONTEFRIO X 200G",4250],"1063":["AVENA UHT COLANTA BOL X200ML X6U",10200],"0621":["LECHE UHT ENTMONTEFRIO BOLS 900X6 X 5400 ML",21850],"0532":["LECHE POLVO ENTERA COLANTA X900G",30250],"0517":["LECHE POLVO ENT X 200 GR",7400],"0497":["LUHT DESLACTOSADA COLANTA BOLSA X 1000 ML",4800],"0105":["L.PAST ENTERA COLANTA BOL X1000ML",3500],"7216":["CHORIZO TERNERA COLANTA DPACK X100G",3850],"6099":["TAMPICO X 330",1500],"0450":["LECHE UHT ENTERA BOLSA 400ML",1800],"4765":["PQ YAGUR VASO 150GX4", 4900],"4724":["SUPERBOOM ARROZ  ACHOCOLATADO 169G", 3200],"7354":["CHORIZO CAMPESINO COLANTA X450G", 14900],"7350":["CHORIZO CON TERNERA COLANTA X 450G", 15800],"7217":["CHORIZO CAMPESINO COLANTA X50G X2U", 3450],"6027":["TAMPICO x 6", 4200],"7225":["CHORIZO STARROSANO COLANTA X500G", 16950],"6069":["TAMPICO X 500", 2350],"7241":["CHORIZO STARROSANO DUOPACK COLANTA X100G", 3800]};
 const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1)), rf=(a,b)=>a+Math.random()*(b-a), P=k=>CAT[k][1];
 const money=n=>'$'+Math.round(n).toLocaleString('es-CO');
 const num=s=>s.trim()?parseFloat(s.replace(/\./g,'').replace(',','.')):0;
@@ -99,7 +99,7 @@ function generar(inv,sinT,gravT){
   if(r<C.pB&&'0105' in disp&&'0621' in disp){let s=take(q,'0621',ri(5,10));s+=take(q,'0105',Math.floor((cap-s)*rf(.5,.8)/P('0105')));return['B leche+quesos',fill(q,s,cap,['2503','1408','1424','1426'],5),q]}
   let s=0;const sk=['0497','2503','0450','0517','0532','1426','1424','1408'].filter(k=>k in disp);
   sample(sk,Math.min(sk.length,ri(3,5))).forEach(k=>s+=take(q,k,Math.floor(cap*rf(.1,.3)/P(k))));return['C varios derivados',fill(q,s,cap,sk,8),q]};
- const gGrav=cap=>{const q={};let s=0;sample(grav,Math.min(grav.length,ri(2,4))).forEach(k=>s+=take(q,k,Math.max(1,Math.floor(cap*rf(.15,.4)/P(k)))));return['Con IVA',fill(q,s,cap,grav,6),q]};
+ const gGrav=cap=>{const q={};let s=0;sample(grav,Math.min(grav.length,ri(2,4))).forEach(k=>{const n=Math.min(Math.max(1,Math.floor(cap*rf(.15,.4)/P(k))),Math.floor((cap-s)/P(k)));if(n>0)s+=take(q,k,n)});return['Con IVA',fill(q,s,cap,grav,6),q]};
  const run=(target,lo,hi,fn)=>{const out=[];let tot=0,fails=0;
   while(tot<target*.998&&fails<200){const rem=target*1.002-tot;if(rem<lo*.5)break;let cap=Math.min(ri(lo,hi),rem);if(rem<hi*1.2&&rem-cap<lo)cap=Math.min(rem,hi);
    const[t,s,q]=fn(cap);if(s<lo*.5){for(const k in q)disp[k]+=q[k];fails++;continue}out.push([t,s,q]);tot+=s}
@@ -125,7 +125,7 @@ let I={},blob=null,fname='';
 let TXT='';const parseInv=t=>{const o={};t.replace(/^﻿/,'').split('\n').forEach(l=>{const p=l.replace(/\r$/,'').split('\t');if(p.length>=3&&p[0].trim().toLowerCase()!='ref'){const v=num(p[2]);if(!isNaN(v))o[p[0].trim()]=Math.trunc(v)}});return o};
 const dig=s=>parseInt(String(s).replace(/\D/g,''))||0;
 function refresh(){I=parseInv(TXT);const n=Object.keys(I).length,used=[...C.sin_iva,...C.gravado].filter(k=>k in I).length,s=$('state');
- if(n){s.className='state ok';s.innerHTML='✓ <b>'+n+'</b> productos leídos · '+used+' de 18 son de regalo'}else{s.className='state';s.textContent='Sube el archivo para empezar'}
+ if(n){s.className='state ok';s.innerHTML='✓ <b>'+n+'</b> productos leídos · '+used+' de 27 son de la lista'}else{s.className='state';s.textContent='Sube el archivo para empezar'}
  $('go').disabled=!(n&&(dig($('sin').value)||dig($('grav').value)));reset()}
 function reset(){if(window.__pend&&!Object.keys(I).length)location.reload();blob=null;$('res').style.display='none';$('go').className='go';$('go').textContent='Generar facturas'}
 ['sin','grav'].forEach(id=>$(id).addEventListener('input',e=>{const d=dig(e.target.value);e.target.value=d?d.toLocaleString('es-CO'):'';refresh()}));
