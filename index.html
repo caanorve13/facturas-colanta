@@ -137,7 +137,7 @@ main{padding:0 12px}
 </main>
 <dialog id="dlg"></dialog><div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23p";
+var VERSION="2026-12-23q";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -269,7 +269,7 @@ function reparto(neto,pe,Pr){const out={},EPS=1e-9,sk=Object.keys(neto).filter(s
  return{out,puesto}}
 /* sin facturar = compras - notas - ventas - nevera, mínimo 0 por producto, entero */
 function calcular(d,desde,hasta,fij){
- const Pr=s=>(d.productos[s]||{}).p||0,Iv=s=>(d.productos[s]||{}).iva||0,comp={},nc={},ven={},rr={},real={};
+ const Pr=s=>((d.productos[s]||{}).p||0)*((d.productos[s]||{}).iva===19?1.19:1),Iv=s=>(d.productos[s]||{}).iva||0,comp={},nc={},ven={},rr={},real={};
  for(const[f,ru,s,q,n]of d.compras){if(f<desde||f>hasta||CAN.has(s))continue;const R=norm(ru);rr[R]=rr[R]||{};
   if(n){nc[s]=(nc[s]||0)+q;rr[R][s]=(rr[R][s]||0)-q}else{comp[s]=(comp[s]||0)+q;rr[R][s]=(rr[R][s]||0)+q}}
  for(const[f,s,q]of d.ventas){if(f<desde||f>hasta||CAN.has(s))continue;ven[s]=(ven[s]||0)+q}
@@ -357,7 +357,7 @@ function entregar(bl,name){const f=new File([bl],name,{type:bl.type});
  if(navigator.canShare&&navigator.canShare({files:[f]}))return navigator.share({files:[f]}).catch(e=>{if(e.name!=='AbortError')dl()});dl()}
 async function informe(){if(!CALC)return;const d=D[cuenta],T=CALC.T,wb=new ExcelJS.Workbook(),rs=wb.addWorksheet('Resumen'),ws=wb.addWorksheet('Por producto');
  const N=CALC.rows.length,L=N+1,PP="'Por producto'!";
- ws.addRow(['Código','Producto','Precio de venta','Compras','Devoluciones','Ya facturado','Nevera (app)','Nevera (acordada)','Falta por facturar (u)','Valor por facturar ($)','IVA %','Sin precio']);
+ ws.addRow(['Código','Producto','Precio de venta (IVA incluido)','Compras','Devoluciones','Ya facturado','Nevera (app)','Nevera (acordada)','Falta por facturar (u)','Valor por facturar ($)','IVA %','Sin precio']);
  CALC.rows.forEach((r,i)=>{const n=i+2,sp=r.sf>0&&!r.p;ws.addRow([r.sku,r.n,r.p,r.c,r.nc,r.v,r.nr,r.nf,{formula:`MAX(0,TRUNC(D${n}-E${n}-F${n}-G${n}-H${n}))`,result:r.sf},{formula:`I${n}*C${n}`,result:r.sf*r.p},r.iva,{formula:`IF(AND(I${n}>0,C${n}=0),"Sí","")`,result:sp?'Sí':''}])});
  rs.addRow(['Parámetro','Valor']);
  [['Cuenta',ACC[cuenta]],['Desde',CALC.desde],['Hasta',CALC.hasta],['Datos generados',d.generado],['Nevera de la app al',Object.values(d.nevera_fecha||{}).sort().pop()||'']].forEach(r=>rs.addRow(r));
@@ -432,7 +432,7 @@ function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
  const pd=localStorage.getItem(pkey());if(pd){GR=[];const r0=$('res');r0.style.display='block';r0.innerHTML='<div class="warn"><b>Hay un grupo de '+ACC[cuenta]+' sin confirmar.</b> Se mandó crear pero no se alcanzó a ver si terminó. Antes de armar otro, mira en Dataico si ya están los borradores, para no repetirlos.</div><div class="btns"><button class="chip" id="pdok">Ya lo revisé, descartar aviso</button></div>';$('go').style.display='none';$('pdok').onclick=()=>{localStorage.removeItem(pkey());armar()};return}
  const done=hecho(),z=sfIva(CALC.T),Iw={...ICALC};let ds=0,dc=0;
  done.forEach(g=>g.forEach(([t,s,q])=>{for(const k in q)Iw[k]=(Iw[k]||0)-q[k];t=='Con IVA'?dc+=s:ds+=s}));
- const sinT=Math.max(0,z.sin-ds),conT=Math.max(0,Math.round(z.con*1.19)-dc),left=NGR-done.length,r=$('res');$('go').style.display='';
+ const sinT=Math.max(0,z.sin-ds),conT=Math.max(0,Math.round(z.con)-dc),left=NGR-done.length,r=$('res');$('go').style.display='';
  if(left<=0||(sinT<1e5&&conT<8e4)){GR=[];r.style.display='block';r.innerHTML='<div class="warn okk"><b>Listo: no queda nada por facturar.</b></div>'+(done.length?'<div class="state">Hoy se crearon '+done.length+' grupos.</div>':'');$('go').style.display='none';return}
  const PR=D[cuenta].productos||{};Object.keys(Iw).forEach(k=>{const x=PR[k];if(!CAT[k]&&x&&x.p>0&&!CAN.has(k))CAT[k]=[x.n,x.iva===19?Math.round(x.p*1.19):x.p]});
  const P19=Object.keys(Iw).filter(k=>CAT[k]&&D[cuenta].productos&&D[cuenta].productos[k]&&D[cuenta].productos[k].iva===19&&!CAN.has(k));C.gravado=P19;C.resIva=0;
