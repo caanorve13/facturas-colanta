@@ -137,7 +137,7 @@ main{padding:0 12px}
 </main>
 <dialog id="dlg"></dialog><div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23q";
+var VERSION="2026-12-23r";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -242,6 +242,7 @@ async function informeDia(){const k=getKey(),el=$('inf');if(!k||!el)return;
   el.innerHTML='<div class="cap">Informe del día</div><div class="card"><details><summary class="row" style="cursor:pointer"><label style="cursor:pointer">'+esc(d.asunto||'Informe diario')+'</label><span class="pre">Ver</span></summary><iframe sandbox="allow-same-origin" title="Informe" id="ifr" style="width:100%;height:600px;border:0;background:#fff;display:block" scrolling="no" srcdoc="'+esc(d.html)+'"></iframe></details></div>'}
  catch(e){el.innerHTML=''}
  const f=$('ifr');if(f){const aj=()=>{try{f.style.height=(f.contentDocument.documentElement.scrollHeight+8)+'px'}catch(e){}};f.onload=aj;const dt=f.closest('details');if(dt)dt.addEventListener('toggle',()=>setTimeout(aj,50));window.addEventListener('resize',aj)}}
+function leerDatos(a){const k=getKey();return fetch(REPO+a+'.json?ref=datos&t='+Date.now(),{headers:NUBE?{Accept:'application/vnd.github.raw+json'}:{Authorization:'Bearer '+k,Accept:'application/vnd.github.raw+json'},cache:'no-store'})}
 async function cargar(a){
  const k=getKey();if(!k){EST[a]='nokey';return}
  EST[a]='load';pintar();
@@ -258,6 +259,53 @@ async function cargar(a){
   if(!NEV[a]){const df={};Object.keys(d.nevera_defecto||{}).forEach(r=>df[norm(r)]=+d.nevera_defecto[r]||0);DEF[a]=df;
    const g=savedNev(a);NEV[a]=Object.assign({},df);Object.keys(g).forEach(r=>{if(typeof g[r]==='number'&&isFinite(g[r])&&g[r]>=0)NEV[a][norm(r)]=g[r]})}
  }catch(e){EST[a]='red'}}
+/* ===== Tope en pesos ===== */
+/* fuera: canastas, servicio, IVA 5 % y lo que el facturador omite */
+function facturable(s,n,iva){return !['9020','9022','9025','9795','0101','291','285','259'].includes(s)&&iva!==5&&!/CANASTA|ANCHETA|PROMOCI|UNIFORME|CAMISA|PANTAL/i.test(n||'')}
+/* productos: [{k, q (unidades), p (precio con IVA), iva}]. Si todo cabe en el cupo no cambia nada; si no, baja primero los sin IVA
+   «por nivel» (cada uno queda en min(valor, L): solo bajan los de saldo más grande) y solo si no alcanza, los de IVA 19.
+   Unidades enteras hacia abajo. Devuelve {cant:{k:unidades}, fuera:[{k,q,v}]}. Igual que recortar() de inventario.py. */
+function recortar(productos,cupo){
+ const cant={},val=x=>x.q*x.p,suma=g=>g.reduce((a,x)=>a+val(x),0);productos.forEach(x=>cant[x.k]=x.q);
+ if(suma(productos)<=cupo+1e-9)return{cant,fuera:[]};
+ cupo=Math.max(0,cupo);
+ const bajar=(g,tope)=>{if(suma(g)<=tope+1e-9)return;let resto=tope,n=g.length,nivel=0;
+  for(const v of g.map(val).sort((a,b)=>a-b)){if(v*n<=resto){resto-=v;n--}else{nivel=resto/n;break}}
+  g.forEach(x=>{if(val(x)>nivel)cant[x.k]=Math.floor(nivel/x.p+1e-9)})};
+ const con=productos.filter(x=>x.iva===19&&x.p>0),sin=productos.filter(x=>x.iva!==19&&x.p>0);
+ if(suma(con)<=cupo+1e-9)bajar(sin,cupo-suma(con));else{bajar(sin,0);bajar(con,cupo)}
+ const fuera=productos.filter(x=>cant[x.k]<x.q).map(x=>({k:x.k,q:x.q-cant[x.k],v:(x.q-cant[x.k])*x.p})).sort((a,b)=>b.v-a.v||(a.k<b.k?-1:1));
+ return{cant,fuera}}
+/* Todo a costo de compra: F = (compras - notas a precio de venta) / neto de compras; sobrante = (compras - notas - ventas - nevera,
+   con negativos) / F; cupo = min(sobrante x 1,10, neto x 1,10 - ventas), para que el 10 % no se vuelva a sumar cada día.
+   rows: las de calcular(); P: d.pesos; precio(sku): precio con IVA con el que se factura. */
+function verificar(rows,P,precio){
+ if(!P||!(P.neto>0))return null;
+ let bruto=0,netoV=0;rows.forEach(r=>{netoV+=(r.c-r.nc)*r.p;bruto+=(r.c-r.nc-r.v-r.nr-r.nf)*r.p});
+ const F=netoV/P.neto;if(!(F>0))return null;
+ const sobrante=bruto/F,cupo=Math.max(0,Math.min(sobrante*1.1,P.tope-P.ventas)),items=[];let iva5=0,otros=0,sinPrecio=0;
+ rows.forEach(r=>{if(!(r.sf>0))return;const p=precio(r.sku);if(!(p>0)){sinPrecio+=r.sf;return}
+  if(r.iva===5)iva5+=r.sf*p;else if(r.sd||!facturable(r.sku,r.n,r.iva))otros+=r.sf*p;else items.push({k:r.sku,q:r.sf,p,iva:r.iva})});
+ const x=recortar(items,cupo),seVa=items.reduce((a,i)=>a+x.cant[i.k]*i.p,0);
+ return{sobrante,mas:sobrante*1.1,cupo,cant:x.cant,fuera:x.fuera,recortado:x.fuera.reduce((a,i)=>a+i.v,0),seVa,iva5,otros,sinPrecio}}
+/* Motivo por el que no se pueden crear borradores, o ''. */
+function bloqueo(d,desde,ahora){
+ if(!d)return'No hay datos del día.';
+ if(!d.pesos)return'No hay datos de las compras en pesos'+(d.pesos_motivo?' ('+d.pesos_motivo+')':'')+', así que no se puede revisar el tope.';
+ const g=Date.parse(d.generado);if(!(ahora-g<=26*36e5))return'Los datos tienen más de 26 horas. Espera el cálculo nuevo para crear borradores.';
+ if(desde&&desde!==d.inicio)return'Cambiaste la fecha «Desde». Para crear borradores vuelve a la fecha inicial.';
+ return''}
+/* Antes de crear: por unidades (nuevas <= falta por facturar) y en pesos (ventas + ya creadas + nuevas <= tope). */
+function revisarGrupo(grupo,hechos,rows,P,cupo){
+ const u={};let nuevas=0,ya=0;
+ hechos.forEach(g=>g.forEach(([t,s,q])=>{ya+=s;for(const k in q)u[k]=(u[k]||0)+q[k]}));
+ grupo.forEach(([t,s,q])=>{nuevas+=s;for(const k in q)u[k]=(u[k]||0)+q[k]});
+ const sf={};rows.forEach(r=>sf[r.sku]=r.sf);
+ for(const k in u)if(u[k]>(sf[k]||0))return'El producto '+k+' quedaría con '+u[k]+' unidades facturadas y solo faltan '+(sf[k]||0)+'. No se crea nada.';
+ if(!P)return'No hay datos de las compras en pesos.';
+ if(P.ventas+ya+nuevas>P.tope+1)return'Con este grupo lo facturado pasaría de las compras + 10 %. No se crea nada.';
+ if(ya+nuevas>cupo+1)return'Este grupo pasa del tope (sobrante + 10 %). No se crea nada.';
+ return''}
 /* Nevera fija: P pesos sobre las compras NETAS de la ruta, por mayor residuo (igual que inventario.py) */
 function reparto(neto,pe,Pr){const out={},EPS=1e-9,sk=Object.keys(neto).filter(s=>neto[s]>0&&Pr(s)>0).sort();let base=0;sk.forEach(s=>base+=neto[s]*Pr(s));
  if(!(pe>0)||!(base>0))return{out,puesto:0};
@@ -269,14 +317,15 @@ function reparto(neto,pe,Pr){const out={},EPS=1e-9,sk=Object.keys(neto).filter(s
  return{out,puesto}}
 /* sin facturar = compras - notas - ventas - nevera, mínimo 0 por producto, entero */
 function calcular(d,desde,hasta,fij){
- const Pr=s=>((d.productos[s]||{}).p||0)*((d.productos[s]||{}).iva===19?1.19:1),Iv=s=>(d.productos[s]||{}).iva||0,comp={},nc={},ven={},rr={},real={};
+ const Pr=s=>((d.productos[s]||{}).p||0)*(1+((d.productos[s]||{}).iva||0)/100),Iv=s=>(d.productos[s]||{}).iva||0,comp={},nc={},ven={},rr={},real={};
  for(const[f,ru,s,q,n]of d.compras){if(f<desde||f>hasta||CAN.has(s))continue;const R=norm(ru);rr[R]=rr[R]||{};
   if(n){nc[s]=(nc[s]||0)+q;rr[R][s]=(rr[R][s]||0)-q}else{comp[s]=(comp[s]||0)+q;rr[R][s]=(rr[R][s]||0)+q}}
  for(const[f,s,q]of d.ventas){if(f<desde||f>hasta||CAN.has(s))continue;ven[s]=(ven[s]||0)+q}
  for(const s in d.nevera_real||{})if(!CAN.has(s))real[s]=d.nevera_real[s];
  const rutas=[],eq=d.nevera_equipos||{},cubiertas=[];
- for(const e in eq){const E=eq[e];let v=0;for(const s in E.sku)v+=E.sku[s]*Pr(s);
-  rutas.push({r:E.nombre||e,tipo:'real',valor:v,fecha:(d.nevera_fecha||{})[e]||''});try{cubiertas.push(new RegExp(strip(E.rutas),'i'))}catch(x){}}
+ for(const e in eq){const E=eq[e];let v=0;for(const s in E.sku)if(!CAN.has(s))v+=E.sku[s]*Pr(s);
+  let car=0;for(const s in E.carro||E.sku)if(!CAN.has(s))car+=(E.carro||E.sku)[s]*Pr(s);
+  rutas.push({r:E.nombre||e,tipo:'real',carro:car,valor:v,fecha:(d.nevera_fecha||{})[e]||''});try{cubiertas.push(new RegExp(strip(E.rutas),'i'))}catch(x){}}
  const nomb=[];const add=R=>{if(R&&!nomb.includes(R))nomb.push(R)};
  Object.keys(d.nevera_defecto||{}).forEach(x=>add(norm(x)));
  (d.rutas||[]).forEach(r=>{const R=norm(r);if(!cubiertas.some(x=>x.test(R)))add(R)});
@@ -286,12 +335,19 @@ function calcular(d,desde,hasta,fij){
   rutas.push({r:R,tipo:'fija',valor:pe,puesto:x.puesto,sinCompras:!Object.keys(neto).length})});
  const sk=new Set([...Object.keys(comp),...Object.keys(nc),...Object.keys(ven),...Object.keys(real),...Object.keys(fija)]);
  const r6=x=>Math.round(x*1e6)/1e6,rows=[...sk].sort().map(s=>{const c=r6(comp[s]||0),n=r6(nc[s]||0),v=r6(ven[s]||0),nr=r6(real[s]||0),nf=fija[s]||0,raw=Math.round((c-n-v-nr-nf)*1e6)/1e6,sf=Math.floor(Math.max(0,raw)+1e-9);
-  return{sku:s,n:(d.productos[s]||{}).n||s,p:Pr(s),iva:Iv(s),c,nc:n,v,nr,nf,sf,aj:sf-raw}});
- const T={c:[0,0],nc:[0,0],v:[0,0],nev:[0,0],aj:[0,0],sf:[0,0],i0:[0,0],i5:[0,0],i19:[0,0]};
- rows.forEach(r=>{[['c',r.c],['nc',r.nc],['v',r.v],['nev',r.nr+r.nf],['aj',r.aj],['sf',r.sf],['i'+(r.iva===19?19:r.iva===5?5:0),r.sf]].forEach(([k,q])=>{T[k][0]+=q;T[k][1]+=q*r.p})});
+  return{sku:s,n:(d.productos[s]||{}).n||s,p:Pr(s),iva:Iv(s),sd:(d.productos[s]||{}).sd,c,nc:n,v,nr,nf,sf,aj:sf-raw,a620:0}});
+ /* 0620 (unidad) sin compra sale de los paquetes 0621 (x6), igual que facturar_dia.py */
+ const x0=rows.find(r=>r.sku==='0620'),x1=rows.find(r=>r.sku==='0621');
+ if(x0&&x1){const falta=x0.v+x0.nr+x0.nf-(x0.c-x0.nc);if(falta>1e-9){const q=Math.min(x1.sf,Math.ceil(falta/6-1e-9));x1.sf-=q;x1.a620=q}}
+ const T={c:[0,0],nc:[0,0],v:[0,0],nev:[0,0],aj:[0,0],a620:[0,0],sf:[0,0],i0:[0,0],i5:[0,0],i19:[0,0]};
+ rows.forEach(r=>{[['c',r.c],['nc',r.nc],['v',r.v],['nev',r.nr+r.nf],['aj',r.aj],['a620',r.a620],['sf',r.sf],['i'+(r.iva===19?19:r.iva===5?5:0),r.sf]].forEach(([k,q])=>{T[k][0]+=q;T[k][1]+=q*r.p})});
  return{rows,rutas,T,desde,hasta,sp:rows.filter(r=>r.sf>0&&!r.p),nofe:noEnv(d)}}
 function noEnv(d){const v=d.ventas_no_enviadas;if(v==null)return null;if(Array.isArray(v))return v.length;if(typeof v==='object')return +v.facturas||0;return +v||0}
-const sfIva=T=>({con:T.i19[1],sin:T.i0[1]+T.i5[1]});
+const sfIva=T=>({con:T.i19[1],sin:T.i0[1],cinco:T.i5[1]});
+/* precio con IVA con el que la app factura cada producto */
+function precioF(s){if(CAT[s])return CAT[s][1];const x=((D[cuenta]||{}).productos||{})[s];return x&&x.p>0?Math.round(x.p*(x.iva===19?1.19:1)):0}
+/* la verificación usa siempre el período completo (d.inicio) y la nevera que se vea en pantalla */
+function verificacion(){const d=D[cuenta];if(!d||!d.pesos)return null;const full=calcular(d,d.inicio,hoy(),NEV[cuenta]);const v=verificar(full.rows,d.pesos,precioF);if(v)v.rows=full.rows;return v}
 function recalc(){const d=D[cuenta];
  if(EST[cuenta]!=='ok'||!d){CALC=null;ICALC={};$('sug').hidden=$('sugb').hidden=true}
  else{CALC=calcular(d,DESDE[cuenta]||d.inicio,hoy(),NEV[cuenta]);ICALC={};CALC.rows.forEach(r=>{if(r.sf>0)ICALC[r.sku]=r.sf});pintaTot();
@@ -318,21 +374,32 @@ function pintar(){
   else m.innerHTML='<div class="err">No se pudieron leer los datos de '+N+'. Revisa la conexión.</div><div class="btns"><button class="chip" id="retry">Reintentar</button></div>'}}
 function pintaNev(){const d=D[cuenta],ru=(CALC||calcular(d,DESDE[cuenta]||d.inicio,hoy(),NEV[cuenta])).rutas;
  $('nevl').innerHTML=ru.map((x,i)=>x.tipo==='real'
-  ?'<div class="row"><label>'+esc(x.r)+'<span class="tag">de la app</span><span class="em">lo que hay hoy en el carro · '+nw(x.fecha?fdate(x.fecha):'sin fecha')+'</span></label><span class="pre">$</span><span class="vbox">'+fu(x.valor)+'</span></div>'
+  ?'<div class="row"><label>'+esc(x.r)+'<span class="tag">de la app</span><span class="em">salió con '+money(x.carro)+', vendió '+money(Math.max(0,x.carro-x.valor))+', queda '+money(x.valor)+' · '+nw(x.fecha?fdate(x.fecha):'sin fecha')+'</span></label><span class="pre">$</span><span class="vbox">'+fu(x.valor)+'</span></div>'
   :'<div class="row"><label for="nv_'+i+'">'+esc(x.r.charAt(0)+x.r.slice(1).toLowerCase())+'<span class="tag">valor acordado</span></label><span class="pre">$</span><input class="nv" id="nv_'+i+'" aria-label="Nevera fija de '+esc(x.r.toLowerCase())+', en pesos" data-r="'+esc(x.r)+'" inputmode="numeric" placeholder="0" autocomplete="off" value="'+(x.valor?fu(x.valor):'')+'"></div>').join('');
  $('nevreset').textContent='Restablecer nevera de '+ACC[cuenta]}
-function pintaTot(){if(!CALC)return;const d=D[cuenta],T=CALC.T,g=new Date(d.generado),h=(Date.now()-g)/36e5;
+function pintaTot(){if(!CALC)return;const d=D[cuenta],T=CALC.T,g=new Date(d.generado),h=(Date.now()-g)/36e5,V=verificacion();
  const it=(a,k)=>'<div class="item"><div class="n">'+a+'<em>'+fu(T[k][0])+' u</em></div><div class="v">'+money(T[k][1])+'</div></div>',w=t=>'<div class="warn" style="margin:12px 16px 0">'+t+'</div>';
  $('dcap').innerHTML='Datos al '+(isNaN(g)?'?':nw(g.toLocaleDateString('es-CO',{day:'numeric',month:'short'}))+' · '+nw(g.toLocaleTimeString('es-CO',{hour:'numeric',minute:'2-digit'})));
  const hd=hoy(),vie=Object.keys(d.nevera_fecha||{}).filter(e=>d.nevera_fecha[e]<hd).map(e=>esc(((d.nevera_equipos||{})[e]||{}).nombre||e)+' ('+nw(fdate(d.nevera_fecha[e]))+')');
  const z=sfIva(T);
- $('dbody').innerHTML=(h>30?w('Estos datos tienen más de 30 horas ('+Math.round(h)+' h). Pueden estar desactualizados.'):'')
+ $('dbody').innerHTML=bloqueTope(d,V)+(h>26?w('Estos datos tienen más de 26 horas ('+Math.round(h)+' h). No se pueden crear borradores.'):'')
   +(vie.length?w('La nevera real no es de hoy: '+vie.join(', ')+'. Puede estar desactualizada.'):'')
   +(d.inicio_pedido&&d.inicio>d.inicio_pedido?w('<b>Ojo:</b> las compras de '+ACC[cuenta]+' solo están cargadas desde el '+nw(fdate(d.inicio))+', no desde el '+nw(fdate(d.inicio_pedido))+'. El cálculo cubre solo ese período; no cierra el bimestre completo.'):'')
   +(CALC.nofe?w('Hay <b>'+CALC.nofe+'</b> facturas creadas que aún no se han enviado a la DIAN. Ya cuentan como vendidas.'):'')
   +(CALC.sp.length?w('Hay '+CALC.sp.length+' productos sin precio: no se pueden facturar hasta que tengan precio (la lista está en el informe de Excel).'):'')
-  +'<div style="padding:12px 16px 4px"><div class="stat full"><small>Falta por facturar · '+ACC[cuenta]+'</small><strong>'+money(T.sf[1])+'</strong><span>'+fu(T.sf[0])+' unidades · del '+nw(fdate(CALC.desde))+' al '+nw(fdate(CALC.hasta))+'</span><span>Con IVA '+money(z.con)+' · Sin IVA '+money(z.sin)+'</span></div></div>'
-  +it('Compras a Colanta','c')+it('− Devoluciones (notas crédito)','nc')+it('− Ya facturado (ventas en Dataico)','v')+it('− Producto en las neveras','nev')+it('+ Ajuste: productos con más salidas que compras','aj')}
+  +'<div style="padding:12px 16px 4px"><div class="stat full"><small>Falta por facturar · '+ACC[cuenta]+'</small><strong>'+money(T.sf[1])+'</strong><span>'+fu(T.sf[0])+' unidades · del '+nw(fdate(CALC.desde))+' al '+nw(fdate(CALC.hasta))+'</span><span>Con IVA '+money(z.con)+' · Sin IVA '+money(z.sin)+(z.cinco>0?' · IVA 5 % '+money(z.cinco)+' (no se factura aquí)':'')+'</span></div></div>'
+  +it('Compras a Colanta','c')+it('− Devoluciones (notas crédito)','nc')+it('− Ya facturado (ventas en Dataico)','v')+it('− Producto en las neveras','nev')+it('+ Ajuste: productos con más salidas que compras','aj')
+  +(T.a620[0]?it('− Leche suelta (0620) descontada de los paquetes (0621)','a620'):'')}
+/* Verificación corta del tope */
+function bloqueTope(d,V){
+ if(!V)return'<div class="warn" style="margin:12px 16px 0"><b>Sin tope en pesos:</b> '+esc(bloqueo(d,null,Date.now())||'no se pudo calcular')+'</div>';
+ const fila=(a,b)=>'<div class="item"><div class="n">'+a+'</div><div class="v">'+b+'</div></div>',si=(ok,t)=>'<div class="warn'+(ok?' okk':'')+'" style="margin:8px 16px 0">'+(ok?'✓ ':'⚠ ')+t+'</div>';
+ const falta=V.recortado+V.iva5+V.otros,por=[];
+ if(V.recortado>0)por.push('tope '+money(V.recortado));if(V.iva5>0)por.push('IVA 5 % '+money(V.iva5));if(V.otros>0)por.push('sin crear en Dataico, canastas o anchetas '+money(V.otros));if(V.sinPrecio>0)por.push(fu(V.sinPrecio)+' unidades sin precio');
+ return fila('Sobrante',money(V.sobrante))+fila('Sobrante + 10 %',money(V.mas))+fila('Se va a facturar',money(V.seVa))
+  +si(!por.length,por.length?'No se factura todo el sobrante: '+(falta>0?'faltan '+money(falta)+' · ':'')+por.join(', '):'Se factura todo el sobrante')
+  +si(V.seVa<=V.cupo+1,(V.seVa<=V.cupo+1?'No pasa del tope (sobrante + 10 %)':'Pasa del tope')+(V.cupo<V.mas-1?'. Máximo real hoy '+money(V.cupo)+' (compras + 10 % menos lo ya facturado)':''))
+  +(V.fuera.length?'<details class="avisos" style="margin:4px 16px 0"><summary>No se factura por el tope ('+V.fuera.length+(V.fuera.length===1?' producto':' productos')+')</summary>'+V.fuera.map(x=>'<div class="avl">'+esc(x.k+' · '+(((d.productos||{})[x.k]||{}).n||x.k))+': '+fu(x.q)+' u · '+money(x.v)+'</div>').join('')+'</details>':'')}
 const CAT0={...CAT};
 function aplicaPrecios(a){Object.keys(CAT).forEach(k=>{if(!(k in CAT0))delete CAT[k]});Object.assign(CAT,CAT0);const d=D[a];if(!d||!d.productos)return;
  Object.keys(d.productos).forEach(s=>{const x=d.productos[s];if(x.p>0&&x.pf)CAT[s]=[(CAT[s]&&CAT[s][0])||x.n,x.iva===19?Math.round(x.p*1.19):x.p]})}
@@ -357,8 +424,8 @@ function entregar(bl,name){const f=new File([bl],name,{type:bl.type});
  if(navigator.canShare&&navigator.canShare({files:[f]}))return navigator.share({files:[f]}).catch(e=>{if(e.name!=='AbortError')dl()});dl()}
 async function informe(){if(!CALC)return;const d=D[cuenta],T=CALC.T,wb=new ExcelJS.Workbook(),rs=wb.addWorksheet('Resumen'),ws=wb.addWorksheet('Por producto');
  const N=CALC.rows.length,L=N+1,PP="'Por producto'!";
- ws.addRow(['Código','Producto','Precio de venta (IVA incluido)','Compras','Devoluciones','Ya facturado','Nevera (app)','Nevera (acordada)','Falta por facturar (u)','Valor por facturar ($)','IVA %','Sin precio']);
- CALC.rows.forEach((r,i)=>{const n=i+2,sp=r.sf>0&&!r.p;ws.addRow([r.sku,r.n,r.p,r.c,r.nc,r.v,r.nr,r.nf,{formula:`MAX(0,TRUNC(D${n}-E${n}-F${n}-G${n}-H${n}))`,result:r.sf},{formula:`I${n}*C${n}`,result:r.sf*r.p},r.iva,{formula:`IF(AND(I${n}>0,C${n}=0),"Sí","")`,result:sp?'Sí':''}])});
+ ws.addRow(['Código','Producto','Precio de venta (IVA incluido)','Compras','Devoluciones','Ya facturado','Nevera (app)','Nevera (acordada)','Falta por facturar (u)','Valor por facturar ($)','IVA %','Sin precio','Descuento 0620 (paquetes)']);
+ CALC.rows.forEach((r,i)=>{const n=i+2,sp=r.sf>0&&!r.p;ws.addRow([r.sku,r.n,r.p,r.c,r.nc,r.v,r.nr,r.nf,{formula:`MAX(0,MAX(0,TRUNC(D${n}-E${n}-F${n}-G${n}-H${n}))-M${n})`,result:r.sf},{formula:`I${n}*C${n}`,result:r.sf*r.p},r.iva,{formula:`IF(AND(I${n}>0,C${n}=0),"Sí","")`,result:sp?'Sí':''},r.a620])});
  rs.addRow(['Parámetro','Valor']);
  [['Cuenta',ACC[cuenta]],['Desde',CALC.desde],['Hasta',CALC.hasta],['Datos generados',d.generado],['Nevera de la app al',Object.values(d.nevera_fecha||{}).sort().pop()||'']].forEach(r=>rs.addRow(r));
  rs.addRow([]);const h1=rs.addRow(['Nevera por ruta','De dónde sale','Valor ($)']);
@@ -368,20 +435,25 @@ async function informe(){if(!CALC)return;const d=D[cuenta],T=CALC.T,wb=new Excel
  const sm=c=>`SUM(${PP}${c}2:${c}${L})`,sp=c=>`SUMPRODUCT(${PP}C2:C${L},${PP}${c}2:${c}${L})`;
  R('Compras a Colanta',sm('D'),sp('D'),T.c[0],T.c[1]);R('Devoluciones (notas crédito)',sm('E'),sp('E'),T.nc[0],T.nc[1]);R('Ya facturado (ventas en Dataico)',sm('F'),sp('F'),T.v[0],T.v[1]);
  R('Producto en las neveras (real + valor acordado)',sm('G')+'+'+sm('H'),sp('G')+'+'+sp('H'),T.nev[0],T.nev[1]);
- R('Ajuste: productos con más salidas que compras',`${sm('I')}-(${sm('D')}-${sm('E')}-${sm('F')}-${sm('G')}-${sm('H')})`,`${sm('J')}-(${sp('D')}-${sp('E')}-${sp('F')}-${sp('G')}-${sp('H')})`,T.aj[0],T.aj[1]);
+ R('Ajuste: productos con más salidas que compras',`${sm('I')}+${sm('M')}-(${sm('D')}-${sm('E')}-${sm('F')}-${sm('G')}-${sm('H')})`,`${sm('J')}+${sp('M')}-(${sp('D')}-${sp('E')}-${sp('F')}-${sp('G')}-${sp('H')})`,T.aj[0],T.aj[1]);
+ if(T.a620[0])R('Descuento de paquetes 0621 por leche suelta 0620',sm('M'),sp('M'),T.a620[0],T.a620[1]);
  R('FALTA POR FACTURAR',sm('I'),sm('J'),T.sf[0],T.sf[1]);rs.getRow(rs.rowCount).font={bold:true};
  rs.addRow([]);const h3=rs.addRow(['Falta por facturar, por tipo de IVA','Unidades','Pesos ($)']);
- [[0,'IVA 0%'],[5,'IVA 5%'],[19,'IVA 19%']].forEach(([k,a])=>R(a,`SUMIF(${PP}K2:K${L},${k},${PP}I2:I${L})`,`SUMIF(${PP}K2:K${L},${k},${PP}J2:J${L})`,T['i'+k][0],T['i'+k][1]));
+ [[0,'IVA 0%'],[5,'IVA 5% (no se factura aquí)'],[19,'IVA 19%']].forEach(([k,a])=>R(a,`SUMIF(${PP}K2:K${L},${k},${PP}I2:I${L})`,`SUMIF(${PP}K2:K${L},${k},${PP}J2:J${L})`,T['i'+k][0],T['i'+k][1]));
  rs.addRow([]);rs.addRow(['Productos sin precio (no se pueden facturar)',CALC.sp.length]);
  if(CALC.nofe!=null)rs.addRow(['Facturas creadas que aún no se envían a la DIAN',CALC.nofe]);
- const lastR=rs.rowCount;
+ const lastR=rs.rowCount,V=verificacion();
+ if(V){rs.addRow([]);const h4=rs.addRow(['Verificación del tope','','Pesos ($)']);h4.font={bold:true};
+  [['Sobrante',V.sobrante],['Sobrante + 10 %',V.mas],['Máximo que se puede facturar',V.cupo],['Se va a facturar',V.seVa],['No se factura por el tope',V.recortado]].forEach(([a,v])=>rs.addRow([a,'',Math.round(v)]));
+  if(V.fuera.length){const w4=wb.addWorksheet('No se factura por tope');w4.addRow(['Código','Producto','Unidades','Pesos ($)']);
+   V.fuera.forEach(x=>w4.addRow([x.k,(d.productos[x.k]||{}).n||x.k,x.q,x.v]));w4.getRow(1).font={bold:true};w4.getColumn(4).numFmt='$#,##0';[10,48,12,16].forEach((w,i)=>w4.getColumn(i+1).width=w)}}
  if(CALC.sp.length){const w3=wb.addWorksheet('Sin precio');w3.addRow(['Código','Producto','Falta por facturar (u)']);CALC.sp.forEach(r=>w3.addRow([r.sku,r.n,r.sf]));
   w3.getRow(1).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F4E78'}};c.alignment={horizontal:'center'}});[10,48,16].forEach((w,i)=>w3.getColumn(i+1).width=w)}
  for(const s of[ws,rs]){s.getRow(1).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F4E78'}};c.alignment={horizontal:'center'}});s.views=[{state:'frozen',ySplit:1}]}
  [h1,h2,h3].forEach(r=>r.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F4E78'}};c.alignment={horizontal:'center'}}));
  ws.getColumn(3).numFmt=ws.getColumn(10).numFmt='$#,##0';[4,5,6,7,8,9].forEach(c=>ws.getColumn(c).numFmt='#,##0');
  rs.getColumn(3).numFmt='$#,##0';rs.getColumn(2).alignment={horizontal:'right'};for(let r=t0+1;r<=lastR;r++)rs.getCell(r,2).numFmt='#,##0';
- [10,48,11,10,9,9,12,12,12,16,8,11].forEach((w,i)=>ws.getColumn(i+1).width=w);[34,22,16].forEach((w,i)=>rs.getColumn(i+1).width=w);
+ [10,48,11,10,9,9,12,12,12,16,8,11,14].forEach((w,i)=>ws.getColumn(i+1).width=w);[34,22,16].forEach((w,i)=>rs.getColumn(i+1).width=w);
  return new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 $('infx').onclick=async()=>{const b=$('infx'),t=b.textContent;b.disabled=true;try{entregar(await informe(),'informe '+ACC[cuenta]+' '+hoy()+'.xlsx')}catch(e){$('msg').innerHTML='<div class="err">Error en el informe: '+esc(e.message)+'</div>'}b.disabled=false;b.textContent=t};
 (async function init(){
@@ -428,25 +500,37 @@ const hecho=c=>{try{return JSON.parse(localStorage.getItem(hk(c))||'[]')}catch(e
 function repartir(G,n){const gs=Array.from({length:n},()=>({t:0,it:[],c:[0,0]}));
  for(const [ci,cl] of[[0,g=>g[0]!='Con IVA'],[1,g=>g[0]=='Con IVA']])G.filter(cl).sort((a,b)=>b[1]-a[1]).forEach(g=>{const m=gs.reduce((a,b)=>a.c[ci]<=b.c[ci]?a:b);m.it.push(g);m.t+=g[1];m.c[ci]+=g[1]});
  return gs.filter(g=>g.it.length)}
+/* Lo que generar() deje sin repartir va en facturas adicionales: los grupos cubren TODO lo facturable. */
+function completar(G,inv){const u={};G.forEach(([t,s,q])=>{for(const k in q)u[k]=(u[k]||0)+q[k]});
+ for(const[tipo,tope,es] of[['Sin IVA',1000000,k=>!C.gravado.includes(k)],['Con IVA',300000,k=>C.gravado.includes(k)]]){
+  let q={},s=0;const cerrar=()=>{if(s>0)G.push([tipo,s,q]);q={};s=0};
+  Object.keys(inv).sort().filter(k=>es(k)&&CAT[k]).forEach(k=>{let r=Math.floor(inv[k]-(u[k]||0));
+   while(r>0){let n=Math.min(r,Math.floor((tope-s)/P(k)));if(n<1){if(s>0){cerrar();continue}n=1}q[k]=(q[k]||0)+n;s+=n*P(k);r-=n}});
+  cerrar()}
+ return G}
+function aviso(t){GR=[];const r=$('res');r.style.display='block';r.innerHTML=t;$('go').style.display='none'}
 function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
- const pd=localStorage.getItem(pkey());if(pd){GR=[];const r0=$('res');r0.style.display='block';r0.innerHTML='<div class="warn"><b>Hay un grupo de '+ACC[cuenta]+' sin confirmar.</b> Se mandó crear pero no se alcanzó a ver si terminó. Antes de armar otro, mira en Dataico si ya están los borradores, para no repetirlos.</div><div class="btns"><button class="chip" id="pdok">Ya lo revisé, descartar aviso</button></div>';$('go').style.display='none';$('pdok').onclick=()=>{localStorage.removeItem(pkey());armar()};return}
- const done=hecho(),z=sfIva(CALC.T),Iw={...ICALC};let ds=0,dc=0;
- done.forEach(g=>g.forEach(([t,s,q])=>{for(const k in q)Iw[k]=(Iw[k]||0)-q[k];t=='Con IVA'?dc+=s:ds+=s}));
- const sinT=Math.max(0,z.sin-ds),conT=Math.max(0,Math.round(z.con)-dc),left=NGR-done.length,r=$('res');$('go').style.display='';
- if(left<=0||(sinT<1e5&&conT<8e4)){GR=[];r.style.display='block';r.innerHTML='<div class="warn okk"><b>Listo: no queda nada por facturar.</b></div>'+(done.length?'<div class="state">Hoy se crearon '+done.length+' grupos.</div>':'');$('go').style.display='none';return}
- const PR=D[cuenta].productos||{};Object.keys(Iw).forEach(k=>{const x=PR[k];if(!CAT[k]&&x&&x.p>0&&!CAN.has(k))CAT[k]=[x.n,x.iva===19?Math.round(x.p*1.19):x.p]});
- const P19=Object.keys(Iw).filter(k=>CAT[k]&&D[cuenta].productos&&D[cuenta].productos[k]&&D[cuenta].productos[k].iva===19&&!CAN.has(k));C.gravado=P19;C.resIva=0;
+ const pd=localStorage.getItem(pkey());if(pd){aviso('<div class="warn"><b>Hay un grupo de '+ACC[cuenta]+' sin confirmar.</b> Se mandó crear pero no se alcanzó a ver si terminó. Antes de armar otro, mira en Dataico si ya están los borradores, para no repetirlos.</div><div class="btns"><button class="chip" id="pdok">Ya lo revisé, descartar aviso</button></div>');$('pdok').onclick=()=>{localStorage.removeItem(pkey());armar()};return}
+ const d=D[cuenta],mal=bloqueo(d,DESDE[cuenta],Date.now());if(mal){aviso('<div class="warn"><b>No se pueden crear borradores.</b> '+esc(mal)+'</div>');return}
+ const V=verificacion();if(!V){aviso('<div class="warn"><b>No se pueden crear borradores.</b> No se pudo calcular el tope en pesos.</div>');return}
+ const done=hecho(),left=NGR-done.length,Iw={...V.cant};
+ done.forEach(g=>g.forEach(([t,s,q])=>{for(const k in q)if(k in Iw)Iw[k]-=q[k]}));
+ Object.keys(Iw).forEach(k=>{if(!(Iw[k]>0))delete Iw[k]});
+ $('go').style.display='';const r=$('res');
+ if(left<=0||!Object.keys(Iw).length){aviso('<div class="warn okk"><b>Listo: no queda nada por facturar'+(V.recortado>0?' dentro del tope':'')+'.</b></div>'+(done.length?'<div class="state">Con estos datos se crearon '+done.length+' grupos.</div>':''));return}
+ const PR=d.productos||{};Object.keys(Iw).forEach(k=>{if(!CAT[k])CAT[k]=[(PR[k]||{}).n||k,precioF(k)]});
+ C.gravado=Object.keys(Iw).filter(k=>(PR[k]||{}).iva===19);C.resIva=0;
  if(!window.C0)window.C0=C.sin_iva.slice();
- const OT=Object.keys(Iw).filter(k=>CAT[k]&&!CAN.has(k)&&!['9795','0101'].includes(k)&&!(PR[k]&&(PR[k].iva===19||PR[k].iva===5))&&!/CANASTA|ANCHETA/i.test(CAT[k][0])&&!window.C0.includes(k));
- C.sin_iva=[...window.C0,...OT];C.otros=OT;if(OT.length){C.pA=.45;C.pB=.55}
- const{G,avisos}=generar(Iw,sinT,conT);
- if(!G.length){GR=[];r.style.display='block';r.innerHTML='<div class="warn"><b>No se puede armar otro grupo.</b> Faltan '+money(sinT+conT)+' por facturar, pero sin existencias suficientes o fuera de la lista.</div>';$('go').style.display='none';return}
- GR=repartir(G,left);window.GRC=cuenta;const g=GR[0],tot=GR.reduce((a,x)=>a+x.t,0);
- const sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA'),noF=sinT+conT-tot;
+ const OT=Object.keys(Iw).filter(k=>(PR[k]||{}).iva!==19&&!window.C0.includes(k));
+ C.sin_iva=[...window.C0.filter(k=>k in Iw&&!C.gravado.includes(k)),...OT];C.otros=OT;C.pA=OT.length?.45:.73;C.pB=OT.length?.55:.88;
+ const val=es=>Object.keys(Iw).filter(es).reduce((a,k)=>a+Iw[k]*P(k),0),sinT=val(k=>!C.gravado.includes(k)),conT=val(k=>C.gravado.includes(k));
+ const G=completar(generar(Iw,sinT,conT).G,Iw);
+ GR=repartir(G,left);window.GRC=cuenta;const g=GR[0];
+ const sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA');
  r.style.display='block';
  r.innerHTML='<div class="hero"><div class="stat full"><small>Próximo grupo por facturar · '+ACC[cuenta]+' · grupo '+(done.length+1)+' de '+NGR+'</small><strong>'+money(g.t)+'</strong><span>'+g.it.length+' facturas en este grupo · en total falta por facturar '+money(sinT+conT)+' (IVA incluido)</span></div><div class="stat"><small>Sin IVA</small><strong>'+money(sn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+sn.length+' facturas</span></div><div class="stat"><small>Con IVA</small><strong>'+money(cn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+cn.length+' facturas</span></div></div><div id="est"></div>'
- +(noF>1e4?'<div class="warn">Quedan '+money(noF)+' por fuera de este reparto: son canastas, productos con IVA 5 % o sin precio, que no se facturan por regla, y sobrantes que no alcanzan para armar facturas.</div>':'')
-+(avisos.length?'<details class="avisos"><summary>'+avisos.length+' productos que no se usaron (ver por qué)</summary>'+avisos.map(a=>'<div class="avl">'+avisoTxt(a)+'</div>').join('')+'</details>':'');
+ +(V.recortado>0?'<div class="warn">Por el tope no se facturan '+money(V.recortado)+' (la lista está en Cuentas).</div>':'')
+ +(V.iva5+V.otros>0||V.sinPrecio>0?'<div class="warn">No se facturan aquí: productos con IVA 5 %, sin crear en Dataico, canastas, anchetas o sin precio.</div>':'');
  const b=$('go');b.disabled=false;b.className='go';b.textContent='Aceptar y crear borradores'}
 function wkey(){return NUBE?'nube':(localStorage.getItem('fx_clave')||'')}
 async function ghw(p,o={}){if(NUBE)return fetch(p.replace('/repos/'+FREPO,'/gh/facturador-dataico'),{...o,headers:{Accept:'application/vnd.github+json',...(o.headers||{})}});const r=await fetch('https://api.github.com'+p,{...o,headers:{Authorization:'Bearer '+wkey(),Accept:'application/vnd.github+json',...(o.headers||{})}});return r}
@@ -457,31 +541,44 @@ async function crear(g){
  if(!wkey()){est('Falta la clave de escritura del facturador. Ábrela una vez desde el enlace del Facturador (misma clave) o pégala:<div class="row"><input id="wk" type="password" placeholder="Clave del facturador" style="width:100%;text-align:left"></div><div class="btns"><button class="chip" id="wkb">Guardar clave</button></div>');
   $('wkb').onclick=()=>{const v=$('wk').value.trim();if(v){localStorage.setItem('fx_clave',v);crear(g)}};return false}
  const cta=cuenta;BUSY=true;document.querySelectorAll('#seg button').forEach(x=>x.disabled=true);const b=$('go');b.disabled=true;b.innerHTML='<span class="spin"></span>';
- try{const blob=await excel(g.it.map((x,i)=>x)),name='facturas '+new Date().toLocaleDateString('es-CO',{day:'numeric',month:'long'})+'.xlsx';
-  const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ let subido='';try{const blob=await excel(g.it.map((x,i)=>x)),name='facturas '+new Date().toLocaleDateString('es-CO',{day:'numeric',month:'long'})+'.xlsx';
+  /* El nombre depende de los datos y del número de grupo: si otro celular ya lo subió, GitHub responde 422 y no se duplica. */
+  const base=(cta==='gustavo'?'t':'h')+String((D[cta]||{}).generado||'').replace(/\D/g,'')+'-g'+(hecho(cta).length+1),tk='fx_try_'+base,tries=+localStorage.getItem(tk)||0,id=base+(tries?'r'+tries:'');
   const buf=new Uint8Array(await blob.arrayBuffer());let s='';buf.forEach(c=>s+=String.fromCharCode(c));
   est('Subiendo el grupo…');
   let r=await ghw('/repos/'+FREPO+'/contents/entrada/'+id+'.xlsx',{method:'PUT',body:JSON.stringify({message:'subida '+id,branch:'datos',content:btoa(s)})});
   if(r.status===401){localStorage.removeItem('fx_clave');throw new Error('La clave del facturador no sirve. Pega una nueva.')}
   if(r.status===403||r.status===404)throw new Error('GitHub rechazó la subida ('+r.status+'): límite de uso o la clave no tiene permiso de escritura en el facturador.')
+  if(r.status===422)throw new Error('Este grupo ya se mandó a crear con estos mismos datos (otro celular o un intento anterior). Revisa en Dataico; se podrá crear otra vez cuando haya datos nuevos.');
   if(!r.ok)throw new Error('No pude subir el grupo ('+r.status+')');
+  subido=tk;
   const disp=async f=>{const x=await ghw('/repos/'+FREPO+'/actions/workflows/'+f+'.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{id,nombre:name,cuenta:cta==='gustavo'?'tavo':'hugo'}})});if(x.status!==204)throw new Error('No pude iniciar el proceso ('+x.status+')')};
   est('Revisando el grupo…');await disp('previa');let pv=null;
   for(let i=0;i<100&&!pv;i++){await slp(2500);pv=await jres('resultados/'+id+'-previa.json')}
   if(!pv)throw new Error('GitHub tardó demasiado. Inténtalo de nuevo.');
   if(pv.error)throw new Error(pv.error);if(pv.ya)throw new Error('Este grupo ya se procesó.');
   if(pv.avisos&&pv.avisos.length)throw new Error(pv.avisos.join(' · '));
-  est('Creando '+pv.n+' borradores en Dataico…');localStorage.setItem(pkey(cta),JSON.stringify({id,n:pv.n,t:Date.now()}));await disp('crear');let pr=null;
+  est('Creando '+pv.n+' borradores en Dataico…');subido='';localStorage.setItem(pkey(cta),JSON.stringify({id,n:pv.n,t:Date.now()}));await disp('crear');let pr=null;
   for(let i=0;i<400;i++){await slp(3000);pr=await jres('resultados/'+id+'-progreso.json');if(pr){est('Creando borradores: '+pr.hechas+' de '+(pr.total||pv.n));if(pr.estado==='listo'||pr.estado==='error')break}}
   if(!pr||pr.estado!=='listo')throw new Error((pr&&pr.error)||'No terminó. Revisa el facturador.');
   const d=hecho(cta);d.push(g.it);localStorage.setItem(hk(cta),JSON.stringify(d));localStorage.removeItem(pkey(cta));
   BUSY=false;document.querySelectorAll('#seg button').forEach(x=>x.disabled=false);armar();est('✓ '+pr.hechas+' borradores creados (sin enviar a la DIAN). Tu mamá los revisa y envía.');return true}
- catch(e){BUSY=false;document.querySelectorAll('#seg button').forEach(x=>x.disabled=false);b.disabled=false;b.textContent='Aceptar y crear borradores';est('<span style="color:var(--red,#d00)">'+esc(e.message)+'</span>');return false}}
+ catch(e){if(subido)localStorage.setItem(subido,(+localStorage.getItem(subido)||0)+1);BUSY=false;document.querySelectorAll('#seg button').forEach(x=>x.disabled=false);b.disabled=false;b.textContent='Aceptar y crear borradores';est('<span style="color:var(--red,#d00)">'+esc(e.message)+'</span>');return false}}
+function filasTope(){const d=D[cuenta],V=verificacion(),f=(a,b)=>'<div><span>'+a+'</span><b>'+money(b)+'</b></div>';return d&&d.pesos&&V?f('Compras netas',d.pesos.neto)+f('Tope (compras + 10 %)',d.pesos.tope)+f('Ya facturado',d.pesos.ventas)+f('Sobrante + 10 %',V.mas):''}
+/* Motivo para no crear, o ''. Vuelve a leer los datos por si llegó un cálculo nuevo. */
+async function antesDeCrear(g){const a=cuenta;let n;
+ try{const r=await leerDatos(a);if(!r.ok)throw 0;n=await r.json()}catch(e){return'No pude comprobar si hay datos nuevos. Revisa la conexión e inténtalo otra vez.'}
+ if(a!==cuenta)return'Cambiaste de cuenta.';
+ if(n.generado!==D[a].generado){EST[a]='';NEV[a]=null;await abrir(a);return'Llegaron datos nuevos y el grupo se armó otra vez. Revísalo antes de crear.'}
+ const V=verificacion();return bloqueo(D[a],DESDE[a],Date.now())||(V?revisarGrupo(g.it,hecho(),V.rows,D[a].pesos,V.cupo):'No se pudo calcular el tope en pesos.')}
 function confirmar(g){return new Promise(ok=>{const T=cuenta==='gustavo',sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA'),d=$('dlg');
- d.innerHTML='<div class="dh">¿Confirmas este grupo?</div><div class="dl"><div><span>Cuenta</span><b>'+ACC[cuenta]+'</b></div><div><span>Se crea en el Dataico de</span><b>'+ACC[cuenta]+'</b></div><div><span>Cliente</span><b>Consumidor final · efectivo</b></div><div><span>Grupo</span><b>'+(hecho().length+1)+' de '+NGR+'</b></div><div><span>Facturas</span><b>'+g.it.length+' ('+sn.length+' sin IVA, '+cn.length+' con IVA)</b></div><div><span>Total</span><b>'+money(g.t)+'</b></div><div><span>Qué pasa</span><b>'+'Se crean '+g.it.length+' borradores en el Dataico de '+ACC[cuenta]+'</b></div></div><div class="dn">'+'Son borradores: no se envían a la DIAN hasta que se revisen y se envíen desde Dataico. Los productos de este grupo ya no se usarán en el siguiente.'+'</div><div class="db"><button id="dno">Cancelar</button><button class="ok" id="dsi">Confirmar</button></div>';
+ d.innerHTML='<div class="dh">¿Confirmas este grupo?</div><div class="dl"><div><span>Cuenta</span><b>'+ACC[cuenta]+'</b></div><div><span>Se crea en el Dataico de</span><b>'+ACC[cuenta]+'</b></div><div><span>Cliente</span><b>Consumidor final · efectivo</b></div><div><span>Grupo</span><b>'+(hecho().length+1)+' de '+NGR+'</b></div><div><span>Facturas</span><b>'+g.it.length+' ('+sn.length+' sin IVA, '+cn.length+' con IVA)</b></div><div><span>Este grupo</span><b>'+money(g.t)+'</b></div>'+filasTope()+'<div><span>Qué pasa</span><b>'+'Se crean '+g.it.length+' borradores en el Dataico de '+ACC[cuenta]+'</b></div></div><div class="dn">'+'Son borradores: no se envían a la DIAN hasta que se revisen y se envíen desde Dataico. Los productos de este grupo ya no se usarán en el siguiente.'+'</div><div class="db"><button id="dno">Cancelar</button><button class="ok" id="dsi">Confirmar</button></div>';
  d.onclose=()=>ok(d.returnValue==='si');$('dno').onclick=()=>d.close('no');$('dsi').onclick=()=>d.close('si');d.showModal()})}
-$('go').onclick=async()=>{if(!GR.length||window.GRC!==cuenta)return;const g=GR[0];
+$('go').onclick=async()=>{if(!GR.length||window.GRC!==cuenta||BUSY)return;const g=GR[0],b=$('go');$('msg').innerHTML='';b.disabled=true;
+ const no=m=>{$('msg').innerHTML='<div class="warn bold">'+esc(m)+'</div>'};
+ let mal=await antesDeCrear(g);b.disabled=false;if(mal)return no(mal);
  if(!(await confirmar(g)))return;
+ mal=await antesDeCrear(g);if(mal)return no(mal);
  await crear(g)};
 const _ref=refresh;refresh=function(){_ref();armar()};
 (function(){const m=location.hash.match(/[#&]w=([^&]+)/);if(m)localStorage.setItem('fx_clave',decodeURIComponent(m[1]))})();
