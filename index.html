@@ -137,7 +137,7 @@ main{padding:0 12px}
 </main>
 <dialog id="dlg"></dialog><div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23l";
+var VERSION="2026-12-23m";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -223,9 +223,10 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;FERR='';
  refresh();e.target.value=''};
 
 /* ===== Inventario calculado del día (reemplaza solo el origen de I) ===== */
-const ACC={hugo:'Hugo',gustavo:'Tavo'},REPO='https://api.github.com/repos/caanorve13/inventario-colanta/contents/datos/',CAN=new Set(['9020','9022','9025','9795','0101']);
+const NUBE=/\.run\.app$/.test(location.hostname);
+const ACC={hugo:'Hugo',gustavo:'Tavo'},REPO=NUBE?'/gh/inventario-colanta/contents/datos/':'https://api.github.com/repos/caanorve13/inventario-colanta/contents/datos/',CAN=new Set(['9020','9022','9025','9795','0101']);
 const D={},EST={},NEV={},DESDE={},DEF={};let cuenta=localStorage.getItem('fx_cuenta')||'hugo',CALC=null;if(!ACC[cuenta])cuenta='hugo';
-const getKey=()=>localStorage.getItem('ic_clave')||localStorage.getItem('fx_clave')||'';
+const getKey=()=>NUBE?'nube':(localStorage.getItem('ic_clave')||localStorage.getItem('fx_clave')||'');
 const p2=n=>String(n).padStart(2,'0'),hoy=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
 const fu=n=>Math.round(n).toLocaleString('es-CO'),esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const strip=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,''),norm=s=>strip(s).toUpperCase().trim();
@@ -235,7 +236,7 @@ const NK=a=>'fx_nev_v2_'+a;
 function savedNev(a){try{const g=JSON.parse(localStorage.getItem(NK(a)));return g&&typeof g==='object'?g:{}}catch(e){return{}}}
 /* Informe del día (antes por correo): lo deja el flujo diario en datos/informe.json; se muestra aquí, sin scripts (iframe aislado). */
 async function informeDia(){const k=getKey(),el=$('inf');if(!k||!el)return;
- try{const r=await fetch(REPO+'informe.json?ref=datos',{headers:{Authorization:'Bearer '+k,Accept:'application/vnd.github.raw+json'},cache:'no-store'});
+ try{const r=await fetch(REPO+'informe.json?ref=datos',{headers:NUBE?{Accept:'application/vnd.github.raw+json'}:{Authorization:'Bearer '+k,Accept:'application/vnd.github.raw+json'},cache:'no-store'});
   if(!r.ok){el.innerHTML='';return}
   const d=await r.json();if(!d||!d.html)return;
   el.innerHTML='<div class="cap">Informe del día</div><div class="card"><details><summary class="row" style="cursor:pointer"><label style="cursor:pointer">'+esc(d.asunto||'Informe diario')+'</label><span class="pre">Ver</span></summary><iframe sandbox title="Informe" style="width:100%;height:70vh;border:0;background:#fff" srcdoc="'+esc(d.html)+'"></iframe></details></div>'}
@@ -243,7 +244,7 @@ async function informeDia(){const k=getKey(),el=$('inf');if(!k||!el)return;
 async function cargar(a){
  const k=getKey();if(!k){EST[a]='nokey';return}
  EST[a]='load';pintar();
- try{const r=await fetch(REPO+a+'.json?ref=datos',{headers:{Authorization:'Bearer '+k,Accept:'application/vnd.github.raw+json'},cache:'no-store'});
+ try{const r=await fetch(REPO+a+'.json?ref=datos',{headers:NUBE?{Accept:'application/vnd.github.raw+json'}:{Authorization:'Bearer '+k,Accept:'application/vnd.github.raw+json'},cache:'no-store'});
   if((r.status===403||r.status===429)&&r.headers.get('x-ratelimit-remaining')==='0'){EST[a]='limit';return}
   if(r.status===401||r.status===403){EST[a]='auth';return}
   if(r.status===404){EST[a]='404';return}
@@ -446,8 +447,8 @@ function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
  +(noF>1e4?'<div class="warn">No alcanza a facturarse '+money(noF)+': sin existencias suficientes o fuera de la lista.</div>':'')
 +(avisos.length?'<details class="avisos"><summary>'+avisos.length+' avisos de existencias</summary>'+avisos.map(a=>'<div class="avl">'+avisoTxt(a)+'</div>').join('')+'</details>':'');
  const b=$('go');b.disabled=false;b.className='go';b.textContent='Aceptar y crear borradores'}
-function wkey(){return localStorage.getItem('fx_clave')||''}
-async function ghw(p,o={}){const r=await fetch('https://api.github.com'+p,{...o,headers:{Authorization:'Bearer '+wkey(),Accept:'application/vnd.github+json',...(o.headers||{})}});return r}
+function wkey(){return NUBE?'nube':(localStorage.getItem('fx_clave')||'')}
+async function ghw(p,o={}){if(NUBE)return fetch(p.replace('/repos/'+FREPO,'/gh/facturador-dataico'),{...o,headers:{Accept:'application/vnd.github+json',...(o.headers||{})}});const r=await fetch('https://api.github.com'+p,{...o,headers:{Authorization:'Bearer '+wkey(),Accept:'application/vnd.github+json',...(o.headers||{})}});return r}
 const est=m=>{const e=$('est');if(e)e.innerHTML='<div class="state">'+m+'</div>'};
 const slp=ms=>new Promise(r=>setTimeout(r,ms));
 async function jres(p){const r=await ghw('/repos/'+FREPO+'/contents/'+p+'?ref=datos&t='+Date.now(),{headers:{Accept:'application/vnd.github.raw+json'}});return r.ok?r.json():null}
