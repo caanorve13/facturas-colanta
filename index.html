@@ -137,7 +137,7 @@ main{padding:0 12px}
 </main>
 <dialog id="dlg"></dialog><div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23h";
+var VERSION="2026-12-23i";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -419,23 +419,25 @@ $('go').onclick=async()=>{const b=$('go');
 const FREPO='caanorve13/facturador-dataico',NGR=4;let GR=[],AUTO=null,BUSY=false;
 const hk=()=>'fx_done_'+cuenta+'_'+((D[cuenta]&&D[cuenta].generado)||'');
 const hecho=()=>{try{return JSON.parse(localStorage.getItem(hk())||'[]')}catch(e){return[]}};
-function repartir(G,n){const gs=Array.from({length:n},()=>({t:0,it:[]}));
- for(const cl of[g=>g[0]!='Con IVA',g=>g[0]=='Con IVA'])G.filter(cl).sort((a,b)=>b[1]-a[1]).forEach(g=>{const m=gs.reduce((a,b)=>a.t<=b.t?a:b);m.it.push(g);m.t+=g[1]});
+function repartir(G,n){const gs=Array.from({length:n},()=>({t:0,it:[],c:[0,0]}));
+ for(const [ci,cl] of[[0,g=>g[0]!='Con IVA'],[1,g=>g[0]=='Con IVA']])G.filter(cl).sort((a,b)=>b[1]-a[1]).forEach(g=>{const m=gs.reduce((a,b)=>a.c[ci]<=b.c[ci]?a:b);m.it.push(g);m.t+=g[1];m.c[ci]+=g[1]});
  return gs.filter(g=>g.it.length)}
 function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
  const done=hecho(),z=sfIva(CALC.T),Iw={...ICALC};let ds=0,dc=0;
  done.forEach(g=>g.forEach(([t,s,q])=>{for(const k in q)Iw[k]=(Iw[k]||0)-q[k];t=='Con IVA'?dc+=s:ds+=s}));
- const left=NGR-done.length,r=$('res');$('go').style.display='';
- if(left<=0||(z.sin-ds<1e5&&z.con-dc<8e4)){GR=[];r.style.display='block';r.innerHTML='<div class="warn okk"><b>Listo: no queda nada por facturar.</b></div>'+(done.length?'<div class="state">Hoy se crearon '+done.length+' grupos.</div>':'');$('go').style.display='none';return}
+ const sinT=Math.max(0,z.sin-ds),conT=Math.max(0,Math.round(z.con*1.19)-dc),left=NGR-done.length,r=$('res');$('go').style.display='';
+ if(left<=0||(sinT<1e5&&conT<8e4)){GR=[];r.style.display='block';r.innerHTML='<div class="warn okk"><b>Listo: no queda nada por facturar.</b></div>'+(done.length?'<div class="state">Hoy se crearon '+done.length+' grupos.</div>':'');$('go').style.display='none';return}
  const PR=D[cuenta].productos||{};Object.keys(Iw).forEach(k=>{const x=PR[k];if(!CAT[k]&&x&&x.p>0&&!CAN.has(k))CAT[k]=[x.n,x.iva===19?Math.round(x.p*1.19):x.p]});
  const P19=Object.keys(Iw).filter(k=>CAT[k]&&D[cuenta].productos&&D[cuenta].productos[k]&&D[cuenta].productos[k].iva===19&&!CAN.has(k));C.gravado=P19;C.resIva=5;
- const{G,avisos}=generar(Iw,Math.max(0,z.sin-ds),Math.max(0,z.con-dc));
+ const{G,avisos}=generar(Iw,sinT,conT);
+ if(!G.length){GR=[];r.style.display='block';r.innerHTML='<div class="warn"><b>No se puede armar otro grupo.</b> Faltan '+money(sinT+conT)+' por facturar, pero sin existencias suficientes o fuera de la lista.</div>';$('go').style.display='none';return}
  GR=repartir(G,left);const g=GR[0],tot=GR.reduce((a,x)=>a+x.t,0);
- const sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA');
+ const sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA'),noF=sinT+conT-tot;
  r.style.display='block';
- r.innerHTML='<div class="hero"><div class="stat full"><small>Siguiente grupo · '+ACC[cuenta]+' · '+(done.length+1)+' de '+NGR+'</small><strong>'+money(g.t)+'</strong><span>'+g.it.length+' facturas · falta por facturar '+money(z.sin+z.con-ds-dc)+'</span></div><div class="stat"><small>Sin IVA</small><strong>'+money(sn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+sn.length+' facturas</span></div><div class="stat"><small>Con IVA</small><strong>'+money(cn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+cn.length+' facturas</span></div></div><div id="est"></div>'
- +(avisos.length?'<details class="avisos"><summary>'+avisos.length+' avisos de existencias</summary>'+avisos.map(a=>'<div class="avl">'+avisoTxt(a)+'</div>').join('')+'</details>':'');
- const b=$('go');b.disabled=false;b.className='go';b.textContent=cuenta==='gustavo'?'Aceptar y crear borradores':'Aceptar y descargar Excel'}
+ r.innerHTML='<div class="hero"><div class="stat full"><small>Siguiente grupo · '+ACC[cuenta]+' · '+(done.length+1)+' de '+NGR+'</small><strong>'+money(g.t)+'</strong><span>'+g.it.length+' facturas · falta por facturar '+money(sinT+conT)+' (con IVA incluido)</span></div><div class="stat"><small>Sin IVA</small><strong>'+money(sn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+sn.length+' facturas</span></div><div class="stat"><small>Con IVA</small><strong>'+money(cn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+cn.length+' facturas</span></div></div><div id="est"></div>'
+ +(noF>1e4?'<div class="warn">No alcanza a facturarse '+money(noF)+': sin existencias suficientes o fuera de la lista.</div>':'')
++(avisos.length?'<details class="avisos"><summary>'+avisos.length+' avisos de existencias</summary>'+avisos.map(a=>'<div class="avl">'+avisoTxt(a)+'</div>').join('')+'</details>':'');
+ const b=$('go');b.disabled=false;b.className='go';b.textContent='Aceptar y crear borradores'}
 function wkey(){return localStorage.getItem('fx_clave')||''}
 async function ghw(p,o={}){const r=await fetch('https://api.github.com'+p,{...o,headers:{Authorization:'Bearer '+wkey(),Accept:'application/vnd.github+json',...(o.headers||{})}});return r}
 const est=m=>{const e=$('est');if(e)e.innerHTML='<div class="state">'+m+'</div>'};
@@ -452,7 +454,7 @@ async function crear(g){
   let r=await ghw('/repos/'+FREPO+'/contents/entrada/'+id+'.xlsx',{method:'PUT',body:JSON.stringify({message:'subida '+id,branch:'datos',content:btoa(s)})});
   if(r.status===401||r.status===403||r.status===404){localStorage.removeItem('fx_clave');throw new Error('La clave del facturador no sirve. Pega una nueva.')}
   if(!r.ok)throw new Error('No pude subir el grupo ('+r.status+')');
-  const disp=async f=>{const x=await ghw('/repos/'+FREPO+'/actions/workflows/'+f+'.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{id,nombre:name}})});if(x.status!==204)throw new Error('No pude iniciar el proceso ('+x.status+')')};
+  const disp=async f=>{const x=await ghw('/repos/'+FREPO+'/actions/workflows/'+f+'.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{id,nombre:name,cuenta:cuenta==='gustavo'?'tavo':'hugo'}})});if(x.status!==204)throw new Error('No pude iniciar el proceso ('+x.status+')')};
   est('Revisando el grupo…');await disp('previa');let pv=null;
   for(let i=0;i<100&&!pv;i++){await slp(2500);pv=await jres('resultados/'+id+'-previa.json')}
   if(!pv)throw new Error('GitHub tardó demasiado. Inténtalo de nuevo.');
@@ -465,16 +467,11 @@ async function crear(g){
   BUSY=false;armar();est('✓ '+pr.hechas+' borradores creados (sin enviar a la DIAN). Tu mamá los revisa y envía.');return true}
  catch(e){BUSY=false;b.disabled=false;b.textContent='Aceptar y crear borradores';est('<span style="color:var(--red,#d00)">'+esc(e.message)+'</span>');return false}}
 function confirmar(g){return new Promise(ok=>{const T=cuenta==='gustavo',sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA'),d=$('dlg');
- d.innerHTML='<div class="dh">¿Confirmas este grupo?</div><div class="dl"><div><span>Cuenta</span><b>'+ACC[cuenta]+'</b></div><div><span>Dataico de</span><b>'+ACC[cuenta]+'</b></div><div><span>A nombre de</span><b>Gustavo Adolfo Vega Robles</b></div><div><span>Grupo</span><b>'+(hecho().length+1)+' de '+NGR+'</b></div><div><span>Facturas</span><b>'+g.it.length+' ('+sn.length+' sin IVA, '+cn.length+' con IVA)</b></div><div><span>Total</span><b>'+money(g.t)+'</b></div><div><span>Qué pasa</span><b>'+(T?'Se crean '+g.it.length+' borradores en el Dataico de Tavo':'Se descarga el Excel; no se crea nada en Dataico')+'</b></div></div><div class="dn">'+(T?'Son borradores: no se envían a la DIAN hasta que se revisen y se envíen.':'Los productos del grupo quedan descontados de lo que falta.')+'</div><div class="db"><button id="dno">Cancelar</button><button class="ok" id="dsi">Confirmar</button></div>';
+ d.innerHTML='<div class="dh">¿Confirmas este grupo?</div><div class="dl"><div><span>Cuenta</span><b>'+ACC[cuenta]+'</b></div><div><span>Dataico de</span><b>'+ACC[cuenta]+'</b></div><div><span>Cliente</span><b>Consumidor final · efectivo</b></div><div><span>Grupo</span><b>'+(hecho().length+1)+' de '+NGR+'</b></div><div><span>Facturas</span><b>'+g.it.length+' ('+sn.length+' sin IVA, '+cn.length+' con IVA)</b></div><div><span>Total</span><b>'+money(g.t)+'</b></div><div><span>Qué pasa</span><b>'+'Se crean '+g.it.length+' borradores en el Dataico de '+ACC[cuenta]+'</b></div></div><div class="dn">'+'Son borradores: no se envían a la DIAN hasta que se revisen y se envíen desde Dataico. Los productos del grupo quedan descontados.'+'</div><div class="db"><button id="dno">Cancelar</button><button class="ok" id="dsi">Confirmar</button></div>';
  d.onclose=()=>ok(d.returnValue==='si');$('dno').onclick=()=>d.close('no');$('dsi').onclick=()=>d.close('si');d.showModal()})}
 $('go').onclick=async()=>{if(!GR.length)return;const g=GR[0];
  if(!(await confirmar(g)))return;
- if(cuenta==='gustavo'){await crear(g);return}
- const blob=await excel(g.it),f=new File([blob],'facturas Hugo '+(hecho().length+1)+'.xlsx',{type:blob.type});
- const d=hecho();d.push(g.it);localStorage.setItem(hk(),JSON.stringify(d));
- if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}
- else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=f.name;a.click()}
- armar()};
+ await crear(g)};
 const _ref=refresh;refresh=function(){_ref();armar()};
 (function(){const m=location.hash.match(/[#&]w=([^&]+)/);if(m)localStorage.setItem('fx_clave',decodeURIComponent(m[1]))})();
 (function(){const bar=document.querySelector('.bar');
