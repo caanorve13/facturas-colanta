@@ -110,11 +110,11 @@ main{padding:0 12px}
 <div class="card" id="dcard">
  <div class="row" id="rango" hidden><label for="desde">Desde</label><input type="date" id="desde" aria-label="Fecha desde la que se cuentan las compras"></div>
  <div id="dbody"></div>
- <div class="btns" id="dbtn" hidden><button class="chip" id="infx">Descargar informe (Excel)</button></div>
+ <div class="btns" id="dbtn" hidden><button class="chip" id="infx">Descargar informe en Excel</button></div>
 </div></section>
 <section data-s="nevera" hidden>
 <div class="cap" id="nevcap" hidden>Nevera por ruta</div>
-<div class="card" id="nev" hidden><div id="nevl"></div><div class="row fixed" id="nsf"><label>Sin facturar<span class="em">se actualiza al editar la nevera</span></label><span class="pre">$</span><span class="vbox" id="nsfv">0</span></div><div class="btns"><button class="chip" id="nevreset">Restablecer nevera</button></div></div>
+<div class="card" id="nev" hidden><div id="nevl"></div><div class="row fixed" id="nsf"><label>Falta por facturar<span class="em">cambia cuando editas los valores de arriba</span></label><span class="pre">$</span><span class="vbox" id="nsfv">0</span></div><div class="btns"><button class="chip" id="nevreset">Restablecer nevera</button></div></div>
 
 </section>
 <section data-s="informe" hidden><div id="inf"></div></section>
@@ -137,7 +137,7 @@ main{padding:0 12px}
 </main>
 <dialog id="dlg"></dialog><div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23m";
+var VERSION="2026-12-23n";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -309,7 +309,7 @@ function pintar(){
  if(ok){m.innerHTML='';const d=D[cuenta];$('desde').value=DESDE[cuenta]||d.inicio;pintaNev()}
  else{$('dcap').textContent='Datos del día';$('dbody').innerHTML='';
   if(e==='load')m.innerHTML='<div class="state"><span class="spin" style="border-color:var(--ink3);border-top-color:var(--blue)"></span> Cargando datos de '+N+'…</div>';
-  else if(e==='nokey')m.innerHTML='<div class="state">Para ver los datos del día pega la clave de acceso,.</div>'+CONN;
+  else if(e==='nokey')m.innerHTML='<div class="state">Para ver los datos pega la clave de acceso.</div>'+CONN;
   else if(e==='auth')m.innerHTML='<div class="err">La clave no sirve o venció. Pega una nueva,.</div>'+CONN;
   else if(e==='limit')m.innerHTML='<div class="err">Se alcanzó el límite de consultas a GitHub. Espera unos minutos y vuelve a intentar,.</div><div class="btns"><button class="chip" id="retry">Reintentar</button></div>';
   else if(e==='404'&&cuenta==='gustavo')m.innerHTML='<div class="state">Aún no hay datos de Tavo hoy. Puedes volver a intentar más tarde o subir un archivo abajo.</div><div class="btns"><button class="chip" id="retry">Reintentar</button></div>';
@@ -317,8 +317,8 @@ function pintar(){
   else m.innerHTML='<div class="err">No se pudieron leer los datos de '+N+'. Revisa la conexión.</div><div class="btns"><button class="chip" id="retry">Reintentar</button></div>'}}
 function pintaNev(){const d=D[cuenta],ru=(CALC||calcular(d,DESDE[cuenta]||d.inicio,hoy(),NEV[cuenta])).rutas;
  $('nevl').innerHTML=ru.map((x,i)=>x.tipo==='real'
-  ?'<div class="row"><label>'+esc(x.r)+'<span class="tag">real</span><span class="em">equipo · '+nw(x.fecha?fdate(x.fecha):'sin fecha')+'</span></label><span class="pre">$</span><span class="vbox">'+fu(x.valor)+'</span></div>'
-  :'<div class="row"><label for="nv_'+i+'">'+esc(x.r.charAt(0)+x.r.slice(1).toLowerCase())+'<span class="tag">fija</span></label><span class="pre">$</span><input class="nv" id="nv_'+i+'" aria-label="Nevera fija de '+esc(x.r.toLowerCase())+', en pesos" data-r="'+esc(x.r)+'" inputmode="numeric" placeholder="0" autocomplete="off" value="'+(x.valor?fu(x.valor):'')+'"></div>').join('');
+  ?'<div class="row"><label>'+esc(x.r)+'<span class="tag">de la app</span><span class="em">lo que hay hoy en el carro · '+nw(x.fecha?fdate(x.fecha):'sin fecha')+'</span></label><span class="pre">$</span><span class="vbox">'+fu(x.valor)+'</span></div>'
+  :'<div class="row"><label for="nv_'+i+'">'+esc(x.r.charAt(0)+x.r.slice(1).toLowerCase())+'<span class="tag">valor acordado</span></label><span class="pre">$</span><input class="nv" id="nv_'+i+'" aria-label="Nevera fija de '+esc(x.r.toLowerCase())+', en pesos" data-r="'+esc(x.r)+'" inputmode="numeric" placeholder="0" autocomplete="off" value="'+(x.valor?fu(x.valor):'')+'"></div>').join('');
  $('nevreset').textContent='Restablecer nevera de '+ACC[cuenta]}
 function pintaTot(){if(!CALC)return;const d=D[cuenta],T=CALC.T,g=new Date(d.generado),h=(Date.now()-g)/36e5;
  const it=(a,k)=>'<div class="item"><div class="n">'+a+'<em>'+fu(T[k][0])+' u</em></div><div class="v">'+money(T[k][1])+'</div></div>',w=t=>'<div class="warn" style="margin:12px 16px 0">'+t+'</div>';
@@ -328,10 +328,10 @@ function pintaTot(){if(!CALC)return;const d=D[cuenta],T=CALC.T,g=new Date(d.gene
  $('dbody').innerHTML=(h>30?w('Estos datos tienen más de 30 horas ('+Math.round(h)+' h). Pueden estar desactualizados.'):'')
   +(vie.length?w('La nevera real no es de hoy: '+vie.join(', ')+'. Puede estar desactualizada.'):'')
   +(d.inicio_pedido&&d.inicio>d.inicio_pedido?w('<b>Ojo:</b> las compras de '+ACC[cuenta]+' solo están cargadas desde el '+nw(fdate(d.inicio))+', no desde el '+nw(fdate(d.inicio_pedido))+'. El cálculo cubre solo ese período; no cierra el bimestre completo.'):'')
-  +(CALC.nofe?w('Hay <b>'+CALC.nofe+'</b> facturas sin enviar a la DIAN.'):'')
-  +(CALC.sp.length?w('Hay '+CALC.sp.length+' productos sin precio que no se pueden facturar (salen en el informe).'):'')
-  +'<div style="padding:12px 16px 4px"><div class="stat full"><small>Sin facturar · '+ACC[cuenta]+'</small><strong>'+money(T.sf[1])+'</strong><span>'+fu(T.sf[0])+' unidades · del '+nw(fdate(CALC.desde))+' al '+nw(fdate(CALC.hasta))+'</span><span>Con IVA '+money(z.con)+' · Sin IVA '+money(z.sin)+'</span></div></div>'
-  +it('Compras','c')+it('− Notas crédito','nc')+it('− Ventas en Dataico','v')+it('− Nevera','nev')+it('+ Ajuste por mínimo 0 por producto','aj')}
+  +(CALC.nofe?w('Hay <b>'+CALC.nofe+'</b> facturas creadas que aún no se han enviado a la DIAN. Ya cuentan como vendidas.'):'')
+  +(CALC.sp.length?w('Hay '+CALC.sp.length+' productos sin precio: no se pueden facturar hasta que tengan precio (la lista está en el informe de Excel).'):'')
+  +'<div style="padding:12px 16px 4px"><div class="stat full"><small>Falta por facturar · '+ACC[cuenta]+'</small><strong>'+money(T.sf[1])+'</strong><span>'+fu(T.sf[0])+' unidades · del '+nw(fdate(CALC.desde))+' al '+nw(fdate(CALC.hasta))+'</span><span>Con IVA '+money(z.con)+' · Sin IVA '+money(z.sin)+'</span></div></div>'
+  +it('Compras a Colanta','c')+it('− Devoluciones (notas crédito)','nc')+it('− Ya facturado (ventas en Dataico)','v')+it('− Producto en las neveras','nev')+it('+ Ajuste: productos con más salidas que compras','aj')}
 const CAT0={...CAT};
 function aplicaPrecios(a){Object.keys(CAT).forEach(k=>{if(!(k in CAT0))delete CAT[k]});Object.assign(CAT,CAT0);const d=D[a];if(!d||!d.productos)return;
  Object.keys(d.productos).forEach(s=>{const x=d.productos[s];if(x.p>0&&x.pf)CAT[s]=[(CAT[s]&&CAT[s][0])||x.n,x.iva===19?Math.round(x.p*1.19):x.p]})}
@@ -356,25 +356,25 @@ function entregar(bl,name){const f=new File([bl],name,{type:bl.type});
  if(navigator.canShare&&navigator.canShare({files:[f]}))return navigator.share({files:[f]}).catch(e=>{if(e.name!=='AbortError')dl()});dl()}
 async function informe(){if(!CALC)return;const d=D[cuenta],T=CALC.T,wb=new ExcelJS.Workbook(),rs=wb.addWorksheet('Resumen'),ws=wb.addWorksheet('Por producto');
  const N=CALC.rows.length,L=N+1,PP="'Por producto'!";
- ws.addRow(['SKU','Descripción','Precio','Compras','Notas','Ventas','Nevera real','Nevera fija','Sin facturar','Valor sin facturar','IVA %','Sin precio']);
+ ws.addRow(['Código','Producto','Precio de venta','Compras','Devoluciones','Ya facturado','Nevera (app)','Nevera (acordada)','Falta por facturar (u)','Valor por facturar ($)','IVA %','Sin precio']);
  CALC.rows.forEach((r,i)=>{const n=i+2,sp=r.sf>0&&!r.p;ws.addRow([r.sku,r.n,r.p,r.c,r.nc,r.v,r.nr,r.nf,{formula:`MAX(0,TRUNC(D${n}-E${n}-F${n}-G${n}-H${n}))`,result:r.sf},{formula:`I${n}*C${n}`,result:r.sf*r.p},r.iva,{formula:`IF(AND(I${n}>0,C${n}=0),"Sí","")`,result:sp?'Sí':''}])});
  rs.addRow(['Parámetro','Valor']);
- [['Cuenta',ACC[cuenta]],['Desde',CALC.desde],['Hasta',CALC.hasta],['Datos generados',d.generado],['Nevera real al',Object.values(d.nevera_fecha||{}).sort().pop()||'']].forEach(r=>rs.addRow(r));
- rs.addRow([]);const h1=rs.addRow(['Nevera por ruta','Tipo','Valor ($)']);
- CALC.rutas.forEach(x=>rs.addRow([x.r,x.tipo==='real'?'Real (equipo)':'Fija (pesos)',x.valor]));
+ [['Cuenta',ACC[cuenta]],['Desde',CALC.desde],['Hasta',CALC.hasta],['Datos generados',d.generado],['Nevera de la app al',Object.values(d.nevera_fecha||{}).sort().pop()||'']].forEach(r=>rs.addRow(r));
+ rs.addRow([]);const h1=rs.addRow(['Nevera por ruta','De dónde sale','Valor ($)']);
+ CALC.rutas.forEach(x=>rs.addRow([x.r,x.tipo==='real'?'De la app (lo que hay en el carro)':'Valor acordado (en pesos)',x.valor]));
  rs.addRow([]);const h2=rs.addRow(['Totales','Unidades','Pesos ($)']);const t0=rs.rowCount;
  const R=(a,f,v,ru,rv)=>rs.addRow([a,N?{formula:f,result:ru}:ru,N?{formula:v,result:rv}:rv]);
  const sm=c=>`SUM(${PP}${c}2:${c}${L})`,sp=c=>`SUMPRODUCT(${PP}C2:C${L},${PP}${c}2:${c}${L})`;
- R('Compras',sm('D'),sp('D'),T.c[0],T.c[1]);R('Notas crédito',sm('E'),sp('E'),T.nc[0],T.nc[1]);R('Ventas en Dataico',sm('F'),sp('F'),T.v[0],T.v[1]);
- R('Nevera (real + fija)',sm('G')+'+'+sm('H'),sp('G')+'+'+sp('H'),T.nev[0],T.nev[1]);
- R('Ajuste por mínimo 0 por producto',`${sm('I')}-(${sm('D')}-${sm('E')}-${sm('F')}-${sm('G')}-${sm('H')})`,`${sm('J')}-(${sp('D')}-${sp('E')}-${sp('F')}-${sp('G')}-${sp('H')})`,T.aj[0],T.aj[1]);
- R('SIN FACTURAR',sm('I'),sm('J'),T.sf[0],T.sf[1]);rs.getRow(rs.rowCount).font={bold:true};
- rs.addRow([]);const h3=rs.addRow(['Sin facturar por IVA','Unidades','Pesos ($)']);
+ R('Compras a Colanta',sm('D'),sp('D'),T.c[0],T.c[1]);R('Devoluciones (notas crédito)',sm('E'),sp('E'),T.nc[0],T.nc[1]);R('Ya facturado (ventas en Dataico)',sm('F'),sp('F'),T.v[0],T.v[1]);
+ R('Producto en las neveras (real + valor acordado)',sm('G')+'+'+sm('H'),sp('G')+'+'+sp('H'),T.nev[0],T.nev[1]);
+ R('Ajuste: productos con más salidas que compras',`${sm('I')}-(${sm('D')}-${sm('E')}-${sm('F')}-${sm('G')}-${sm('H')})`,`${sm('J')}-(${sp('D')}-${sp('E')}-${sp('F')}-${sp('G')}-${sp('H')})`,T.aj[0],T.aj[1]);
+ R('FALTA POR FACTURAR',sm('I'),sm('J'),T.sf[0],T.sf[1]);rs.getRow(rs.rowCount).font={bold:true};
+ rs.addRow([]);const h3=rs.addRow(['Falta por facturar, por tipo de IVA','Unidades','Pesos ($)']);
  [[0,'IVA 0%'],[5,'IVA 5%'],[19,'IVA 19%']].forEach(([k,a])=>R(a,`SUMIF(${PP}K2:K${L},${k},${PP}I2:I${L})`,`SUMIF(${PP}K2:K${L},${k},${PP}J2:J${L})`,T['i'+k][0],T['i'+k][1]));
- rs.addRow([]);rs.addRow(['Productos sin precio (con sin facturar)',CALC.sp.length]);
- if(CALC.nofe!=null)rs.addRow(['Facturas sin enviar a la DIAN',CALC.nofe]);
+ rs.addRow([]);rs.addRow(['Productos sin precio (no se pueden facturar)',CALC.sp.length]);
+ if(CALC.nofe!=null)rs.addRow(['Facturas creadas que aún no se envían a la DIAN',CALC.nofe]);
  const lastR=rs.rowCount;
- if(CALC.sp.length){const w3=wb.addWorksheet('Sin precio');w3.addRow(['SKU','Descripción','Sin facturar (u)']);CALC.sp.forEach(r=>w3.addRow([r.sku,r.n,r.sf]));
+ if(CALC.sp.length){const w3=wb.addWorksheet('Sin precio');w3.addRow(['Código','Producto','Falta por facturar (u)']);CALC.sp.forEach(r=>w3.addRow([r.sku,r.n,r.sf]));
   w3.getRow(1).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F4E78'}};c.alignment={horizontal:'center'}});[10,48,16].forEach((w,i)=>w3.getColumn(i+1).width=w)}
  for(const s of[ws,rs]){s.getRow(1).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F4E78'}};c.alignment={horizontal:'center'}});s.views=[{state:'frozen',ySplit:1}]}
  [h1,h2,h3].forEach(r=>r.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F4E78'}};c.alignment={horizontal:'center'}}));
@@ -386,7 +386,7 @@ $('infx').onclick=async()=>{const b=$('infx'),t=b.textContent;b.disabled=true;tr
 (async function init(){
  const m=location.hash.match(/[#&]k=([^&]+)/),mc=location.hash.match(/[#&]c=(hugo|gustavo)/);if(mc){cuenta=mc[1];try{localStorage.setItem('fx_cuenta',cuenta)}catch(e){}}const mw=location.hash.match(/[#&]w=([^&]+)/);if(mw){try{localStorage.setItem('fx_clave',decodeURIComponent(mw[1]))}catch(e){}}if(m){try{localStorage.setItem('ic_clave',decodeURIComponent(m[1]))}catch(e){}}if(m||mw||mc)history.replaceState(null,'',location.pathname+location.search)
  await abrir(cuenta)})();
-function avisoTxt(a){const m=a.match(/AVISO: (\w+) sin existencias/);if(m){const k=m[1],n=I[k]||0;return esc((CAT[k]?CAT[k][0]:k)+' ('+k+'): solo hay '+n+' u y se dejan '+C.min_stock+' de reserva, o no tiene precio. No se usó.')}return esc(a.replace('AVISO: ',''))}
+function avisoTxt(a){const m=a.match(/AVISO: (\w+) sin existencias/);if(m){const k=m[1],n=I[k]||0;return esc((CAT[k]?CAT[k][0]:k)+' ('+k+'): solo hay '+n+' unidades; se dejan '+C.min_stock+' de reserva o no tiene precio, así que no se usó.')}return esc(a.replace('AVISO: ',''))}
 function render(G,avisos,falta){
  const sum=f=>G.filter(g=>f(g[0])).reduce((a,g)=>a+g[1],0),cnt=f=>G.filter(g=>f(g[0])).length,S=t=>t!='Con IVA',V=t=>t=='Con IVA',tn=t=>t=='Con IVA'?'Con IVA':'Sin IVA';
  const use={};G.forEach(g=>{for(const k in g[2])use[k]=(use[k]||0)+g[2][k]});
@@ -428,7 +428,7 @@ function repartir(G,n){const gs=Array.from({length:n},()=>({t:0,it:[],c:[0,0]}))
  for(const [ci,cl] of[[0,g=>g[0]!='Con IVA'],[1,g=>g[0]=='Con IVA']])G.filter(cl).sort((a,b)=>b[1]-a[1]).forEach(g=>{const m=gs.reduce((a,b)=>a.c[ci]<=b.c[ci]?a:b);m.it.push(g);m.t+=g[1];m.c[ci]+=g[1]});
  return gs.filter(g=>g.it.length)}
 function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
- const pd=localStorage.getItem(pkey());if(pd){GR=[];const r0=$('res');r0.style.display='block';r0.innerHTML='<div class="warn"><b>Hay un grupo de '+ACC[cuenta]+' sin confirmar.</b> Se lanzó pero no se vio terminar. Revisa en el facturador / Dataico si se crearon los borradores antes de armar otro, para no duplicar.</div><div class="btns"><button class="chip" id="pdok">Ya lo revisé, descartar aviso</button></div>';$('go').style.display='none';$('pdok').onclick=()=>{localStorage.removeItem(pkey());armar()};return}
+ const pd=localStorage.getItem(pkey());if(pd){GR=[];const r0=$('res');r0.style.display='block';r0.innerHTML='<div class="warn"><b>Hay un grupo de '+ACC[cuenta]+' sin confirmar.</b> Se mandó crear pero no se alcanzó a ver si terminó. Antes de armar otro, mira en Dataico si ya están los borradores, para no repetirlos.</div><div class="btns"><button class="chip" id="pdok">Ya lo revisé, descartar aviso</button></div>';$('go').style.display='none';$('pdok').onclick=()=>{localStorage.removeItem(pkey());armar()};return}
  const done=hecho(),z=sfIva(CALC.T),Iw={...ICALC};let ds=0,dc=0;
  done.forEach(g=>g.forEach(([t,s,q])=>{for(const k in q)Iw[k]=(Iw[k]||0)-q[k];t=='Con IVA'?dc+=s:ds+=s}));
  const sinT=Math.max(0,z.sin-ds),conT=Math.max(0,Math.round(z.con*1.19)-dc),left=NGR-done.length,r=$('res');$('go').style.display='';
@@ -443,9 +443,9 @@ function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
  GR=repartir(G,left);window.GRC=cuenta;const g=GR[0],tot=GR.reduce((a,x)=>a+x.t,0);
  const sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA'),noF=sinT+conT-tot;
  r.style.display='block';
- r.innerHTML='<div class="hero"><div class="stat full"><small>Siguiente grupo · '+ACC[cuenta]+' · '+(done.length+1)+' de '+NGR+'</small><strong>'+money(g.t)+'</strong><span>'+g.it.length+' facturas · falta por facturar '+money(sinT+conT)+' (con IVA incluido)</span></div><div class="stat"><small>Sin IVA</small><strong>'+money(sn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+sn.length+' facturas</span></div><div class="stat"><small>Con IVA</small><strong>'+money(cn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+cn.length+' facturas</span></div></div><div id="est"></div>'
- +(noF>1e4?'<div class="warn">No alcanza a facturarse '+money(noF)+': sin existencias suficientes o fuera de la lista.</div>':'')
-+(avisos.length?'<details class="avisos"><summary>'+avisos.length+' avisos de existencias</summary>'+avisos.map(a=>'<div class="avl">'+avisoTxt(a)+'</div>').join('')+'</details>':'');
+ r.innerHTML='<div class="hero"><div class="stat full"><small>Próximo grupo por facturar · '+ACC[cuenta]+' · grupo '+(done.length+1)+' de '+NGR+'</small><strong>'+money(g.t)+'</strong><span>'+g.it.length+' facturas en este grupo · en total falta por facturar '+money(sinT+conT)+' (IVA incluido)</span></div><div class="stat"><small>Sin IVA</small><strong>'+money(sn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+sn.length+' facturas</span></div><div class="stat"><small>Con IVA</small><strong>'+money(cn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+cn.length+' facturas</span></div></div><div id="est"></div>'
+ +(noF>1e4?'<div class="warn">Quedan '+money(noF)+' sin poder facturarse: no hay producto suficiente o no tiene precio.</div>':'')
++(avisos.length?'<details class="avisos"><summary>'+avisos.length+' productos que no se usaron (ver por qué)</summary>'+avisos.map(a=>'<div class="avl">'+avisoTxt(a)+'</div>').join('')+'</details>':'');
  const b=$('go');b.disabled=false;b.className='go';b.textContent='Aceptar y crear borradores'}
 function wkey(){return NUBE?'nube':(localStorage.getItem('fx_clave')||'')}
 async function ghw(p,o={}){if(NUBE)return fetch(p.replace('/repos/'+FREPO,'/gh/facturador-dataico'),{...o,headers:{Accept:'application/vnd.github+json',...(o.headers||{})}});const r=await fetch('https://api.github.com'+p,{...o,headers:{Authorization:'Bearer '+wkey(),Accept:'application/vnd.github+json',...(o.headers||{})}});return r}
@@ -477,7 +477,7 @@ async function crear(g){
   BUSY=false;document.querySelectorAll('#seg button').forEach(x=>x.disabled=false);armar();est('✓ '+pr.hechas+' borradores creados (sin enviar a la DIAN). Tu mamá los revisa y envía.');return true}
  catch(e){BUSY=false;document.querySelectorAll('#seg button').forEach(x=>x.disabled=false);b.disabled=false;b.textContent='Aceptar y crear borradores';est('<span style="color:var(--red,#d00)">'+esc(e.message)+'</span>');return false}}
 function confirmar(g){return new Promise(ok=>{const T=cuenta==='gustavo',sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA'),d=$('dlg');
- d.innerHTML='<div class="dh">¿Confirmas este grupo?</div><div class="dl"><div><span>Cuenta</span><b>'+ACC[cuenta]+'</b></div><div><span>Dataico de</span><b>'+ACC[cuenta]+'</b></div><div><span>Cliente</span><b>Consumidor final · efectivo</b></div><div><span>Grupo</span><b>'+(hecho().length+1)+' de '+NGR+'</b></div><div><span>Facturas</span><b>'+g.it.length+' ('+sn.length+' sin IVA, '+cn.length+' con IVA)</b></div><div><span>Total</span><b>'+money(g.t)+'</b></div><div><span>Qué pasa</span><b>'+'Se crean '+g.it.length+' borradores en el Dataico de '+ACC[cuenta]+'</b></div></div><div class="dn">'+'Son borradores: no se envían a la DIAN hasta que se revisen y se envíen desde Dataico. Los productos del grupo quedan descontados.'+'</div><div class="db"><button id="dno">Cancelar</button><button class="ok" id="dsi">Confirmar</button></div>';
+ d.innerHTML='<div class="dh">¿Confirmas este grupo?</div><div class="dl"><div><span>Cuenta</span><b>'+ACC[cuenta]+'</b></div><div><span>Se crea en el Dataico de</span><b>'+ACC[cuenta]+'</b></div><div><span>Cliente</span><b>Consumidor final · efectivo</b></div><div><span>Grupo</span><b>'+(hecho().length+1)+' de '+NGR+'</b></div><div><span>Facturas</span><b>'+g.it.length+' ('+sn.length+' sin IVA, '+cn.length+' con IVA)</b></div><div><span>Total</span><b>'+money(g.t)+'</b></div><div><span>Qué pasa</span><b>'+'Se crean '+g.it.length+' borradores en el Dataico de '+ACC[cuenta]+'</b></div></div><div class="dn">'+'Son borradores: no se envían a la DIAN hasta que se revisen y se envíen desde Dataico. Los productos de este grupo ya no se usarán en el siguiente.'+'</div><div class="db"><button id="dno">Cancelar</button><button class="ok" id="dsi">Confirmar</button></div>';
  d.onclose=()=>ok(d.returnValue==='si');$('dno').onclick=()=>d.close('no');$('dsi').onclick=()=>d.close('si');d.showModal()})}
 $('go').onclick=async()=>{if(!GR.length||window.GRC!==cuenta)return;const g=GR[0];
  if(!(await confirmar(g)))return;
