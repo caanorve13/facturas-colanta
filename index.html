@@ -113,7 +113,7 @@ details.avisos[open]>summary::after{transform:rotate(90deg)}
 </main>
 <div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23c";
+var VERSION="2026-12-23d";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -219,6 +219,9 @@ async function cargar(a){
   if(!r.ok)throw new Error('HTTP '+r.status);
   const d=await r.json();if(!d||!d.productos||!d.compras)throw new Error('formato');
   D[a]=d;EST[a]='ok';if(!DESDE[a])DESDE[a]=d.inicio;
+  /* Las facturas nuevas se arman con el precio de FACTURA DE VENTA de esta cuenta (d.productos[s].p, sin IVA). El Excel lleva el precio con IVA
+     en los de 19 % (el facturador lo divide entre 1,19), así que aquí se sube al valor con IVA. */
+  Object.keys(d.productos).forEach(s=>{const x=d.productos[s];if(x.p>0&&x.pf)CAT[s]=[(CAT[s]&&CAT[s][0])||x.n,x.iva===19?Math.round(x.p*1.19):x.p]});
   if(!NEV[a]){const df={};Object.keys(d.nevera_defecto||{}).forEach(r=>df[norm(r)]=+d.nevera_defecto[r]||0);DEF[a]=df;
    const g=savedNev(a);NEV[a]=Object.assign({},df);Object.keys(g).forEach(r=>{if(typeof g[r]==='number'&&isFinite(g[r])&&g[r]>=0)NEV[a][norm(r)]=g[r]})}
  }catch(e){EST[a]='red'}}
