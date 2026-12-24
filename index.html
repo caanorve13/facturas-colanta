@@ -137,7 +137,7 @@ main{padding:0 12px}
 </main>
 <dialog id="dlg"></dialog><div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23i";
+var VERSION="2026-12-23j";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -288,7 +288,7 @@ function calcular(d,desde,hasta,fij){
  const T={c:[0,0],nc:[0,0],v:[0,0],nev:[0,0],aj:[0,0],sf:[0,0],i0:[0,0],i5:[0,0],i19:[0,0]};
  rows.forEach(r=>{[['c',r.c],['nc',r.nc],['v',r.v],['nev',r.nr+r.nf],['aj',r.aj],['sf',r.sf],['i'+(r.iva===19?19:r.iva===5?5:0),r.sf]].forEach(([k,q])=>{T[k][0]+=q;T[k][1]+=q*r.p})});
  return{rows,rutas,T,desde,hasta,sp:rows.filter(r=>r.sf>0&&!r.p),nofe:noEnv(d)}}
-function noEnv(d){const v=d.ventas_no_enviadas;if(v==null)return null;if(Array.isArray(v))return v.length;if(typeof v==='object')return Object.keys(v).length;return +v||0}
+function noEnv(d){const v=d.ventas_no_enviadas;if(v==null)return null;if(Array.isArray(v))return v.length;if(typeof v==='object')return +v.facturas||0;return +v||0}
 const sfIva=T=>({con:T.i19[1],sin:T.i0[1]+T.i5[1]});
 function recalc(){const d=D[cuenta];
  if(EST[cuenta]!=='ok'||!d){CALC=null;ICALC={};$('sug').hidden=$('sugb').hidden=true}
@@ -379,14 +379,14 @@ async function informe(){if(!CALC)return;const d=D[cuenta],T=CALC.T,wb=new Excel
  return new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 $('infx').onclick=async()=>{const b=$('infx'),t=b.textContent;b.disabled=true;try{entregar(await informe(),'informe '+ACC[cuenta]+' '+hoy()+'.xlsx')}catch(e){$('msg').innerHTML='<div class="err">Error en el informe: '+esc(e.message)+'</div>'}b.disabled=false;b.textContent=t};
 (async function init(){
- const m=location.hash.match(/[#&]k=([^&]+)/),mc=location.hash.match(/[#&]c=(hugo|gustavo)/);if(mc){cuenta=mc[1];try{localStorage.setItem('fx_cuenta',cuenta)}catch(e){}}if(m){try{localStorage.setItem('ic_clave',decodeURIComponent(m[1]))}catch(e){}history.replaceState(null,'',location.pathname+location.search)}
+ const m=location.hash.match(/[#&]k=([^&]+)/),mc=location.hash.match(/[#&]c=(hugo|gustavo)/);if(mc){cuenta=mc[1];try{localStorage.setItem('fx_cuenta',cuenta)}catch(e){}}const mw=location.hash.match(/[#&]w=([^&]+)/);if(mw){try{localStorage.setItem('fx_clave',decodeURIComponent(mw[1]))}catch(e){}}if(m){try{localStorage.setItem('ic_clave',decodeURIComponent(m[1]))}catch(e){}}if(m||mw||mc)history.replaceState(null,'',location.pathname+location.search)
  await abrir(cuenta)})();
 function avisoTxt(a){const m=a.match(/AVISO: (\w+) sin existencias/);if(m){const k=m[1],n=I[k]||0;return esc((CAT[k]?CAT[k][0]:k)+' ('+k+'): solo hay '+n+' u y se dejan '+C.min_stock+' de reserva, o no tiene precio. No se usó.')}return esc(a.replace('AVISO: ',''))}
 function render(G,avisos,falta){
  const sum=f=>G.filter(g=>f(g[0])).reduce((a,g)=>a+g[1],0),cnt=f=>G.filter(g=>f(g[0])).length,S=t=>t!='Con IVA',V=t=>t=='Con IVA',tn=t=>t=='Con IVA'?'Con IVA':'Sin IVA';
  const use={};G.forEach(g=>{for(const k in g[2])use[k]=(use[k]||0)+g[2][k]});
  const low=Object.entries(use).map(([k,n])=>[k,I[k]-n]).sort((a,b)=>a[1]-b[1]).slice(0,4);
- const rows=G.map(([t,s,q],i)=>`<details class="item" style="display:block;padding:0"><summary class="item"><div class="n">Factura ${i+1}<em>${tn(t)}</em></div><div class="v">${money(s)}</div></summary><div style="padding:0 16px 12px">${Object.entries(q).map(([k,n])=>`<div class="item" style="padding:6px 0;font-size:14px"><div class="n">${CAT[k][0]}<em>${k} · ${n.toLocaleString('es-CO')} u</em></div><div class="v">${money(n*P(k))}</div></div>`).join('')}</div></details>`).join('');
+ const rows=G.map(([t,s,q],i)=>`<details class="item" style="display:block;padding:0"><summary class="item"><div class="n">Factura ${i+1}<em>${tn(t)}</em></div><div class="v">${money(s)}</div></summary><div style="padding:0 16px 12px">${Object.entries(q).map(([k,n])=>`<div class="item" style="padding:6px 0;font-size:14px"><div class="n">${esc(CAT[k][0])}<em>${k} · ${n.toLocaleString('es-CO')} u</em></div><div class="v">${money(n*P(k))}</div></div>`).join('')}</div></details>`).join('');
  const nal=avisos.filter(a=>/no alcanz/.test(a)),otros=avisos.filter(a=>!/no alcanz/.test(a)),top=[];
  nal.forEach(a=>top.push(esc(a.replace('AVISO: ','').replace(/^./,c=>c.toUpperCase()))+'.'));
  if(falta&&falta.tot>0)top.push('Faltan '+money(falta.tot)+' por facturar (producto sin existencias suficientes o fuera de la lista de 27).');
@@ -399,7 +399,7 @@ function render(G,avisos,falta){
  <div class="stat"><small>Sin IVA</small><strong>${money(sum(S))}</strong><span>${cnt(S)} facturas · pedido ${money(dig($('sin').value))}</span></div>
  <div class="stat"><small>Con IVA</small><strong>${money(sum(V))}</strong><span>${cnt(V)} facturas · pedido ${money(dig($('grav').value))}</span></div></div>
  ${det.length?`<details class="avisos" style="margin-top:12px"><summary>Ver avisos (${det.length})</summary>${det.map(t=>`<div class="avl">${t}</div>`).join('')}</details>`:''}
- <div class="cap">Existencias más bajas tras facturar</div><div class="card">${low.map(([k,v])=>`<div class="item"><div class="n">${CAT[k][0]}<em>${k}</em></div><div class="v">${v.toLocaleString('es-CO')} u</div></div>`).join('')}</div>
+ <div class="cap">Existencias más bajas tras facturar</div><div class="card">${low.map(([k,v])=>`<div class="item"><div class="n">${esc(CAT[k][0])}<em>${k}</em></div><div class="v">${v.toLocaleString('es-CO')} u</div></div>`).join('')}</div>
  <div class="cap">Facturas</div><div class="card">${rows}</div>`;
  $('res').style.display='block'}
 $('go').onclick=async()=>{const b=$('go');
@@ -417,12 +417,13 @@ $('go').onclick=async()=>{const b=$('go');
 
 /* ===== Grupo único: propone y se acepta con un botón ===== */
 const FREPO='caanorve13/facturador-dataico',NGR=4;let GR=[],AUTO=null,BUSY=false;
-const hk=()=>'fx_done_'+cuenta+'_'+((D[cuenta]&&D[cuenta].generado)||'');
-const hecho=()=>{try{return JSON.parse(localStorage.getItem(hk())||'[]')}catch(e){return[]}};
+const hk=c=>{c=c||cuenta;return 'fx_done_'+c+'_'+((D[c]&&D[c].generado)||'')};
+const hecho=c=>{try{return JSON.parse(localStorage.getItem(hk(c))||'[]')}catch(e){return[]}};const pkey=c=>'fx_pend_'+(c||cuenta);
 function repartir(G,n){const gs=Array.from({length:n},()=>({t:0,it:[],c:[0,0]}));
  for(const [ci,cl] of[[0,g=>g[0]!='Con IVA'],[1,g=>g[0]=='Con IVA']])G.filter(cl).sort((a,b)=>b[1]-a[1]).forEach(g=>{const m=gs.reduce((a,b)=>a.c[ci]<=b.c[ci]?a:b);m.it.push(g);m.t+=g[1];m.c[ci]+=g[1]});
  return gs.filter(g=>g.it.length)}
 function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
+ const pd=localStorage.getItem(pkey());if(pd){GR=[];const r0=$('res');r0.style.display='block';r0.innerHTML='<div class="warn"><b>Hay un grupo de '+ACC[cuenta]+' sin confirmar.</b> Se lanzó pero no se vio terminar. Revisa en el facturador / Dataico si se crearon los borradores antes de armar otro, para no duplicar.</div><div class="btns"><button class="chip" id="pdok">Ya lo revisé, descartar aviso</button></div>';$('go').style.display='none';$('pdok').onclick=()=>{localStorage.removeItem(pkey());armar()};return}
  const done=hecho(),z=sfIva(CALC.T),Iw={...ICALC};let ds=0,dc=0;
  done.forEach(g=>g.forEach(([t,s,q])=>{for(const k in q)Iw[k]=(Iw[k]||0)-q[k];t=='Con IVA'?dc+=s:ds+=s}));
  const sinT=Math.max(0,z.sin-ds),conT=Math.max(0,Math.round(z.con*1.19)-dc),left=NGR-done.length,r=$('res');$('go').style.display='';
@@ -446,26 +447,27 @@ async function jres(p){const r=await ghw('/repos/'+FREPO+'/contents/'+p+'?ref=da
 async function crear(g){
  if(!wkey()){est('Falta la clave de escritura del facturador. Ábrela una vez desde el enlace del Facturador (misma clave) o pégala:<div class="row"><input id="wk" type="password" placeholder="Clave del facturador" style="width:100%;text-align:left"></div><div class="btns"><button class="chip" id="wkb">Guardar clave</button></div>');
   $('wkb').onclick=()=>{const v=$('wk').value.trim();if(v){localStorage.setItem('fx_clave',v);crear(g)}};return false}
- BUSY=true;const b=$('go');b.disabled=true;b.innerHTML='<span class="spin"></span>';
+ const cta=cuenta;BUSY=true;document.querySelectorAll('#seg button').forEach(x=>x.disabled=true);const b=$('go');b.disabled=true;b.innerHTML='<span class="spin"></span>';
  try{const blob=await excel(g.it.map((x,i)=>x)),name='facturas '+new Date().toLocaleDateString('es-CO',{day:'numeric',month:'long'})+'.xlsx';
   const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const buf=new Uint8Array(await blob.arrayBuffer());let s='';buf.forEach(c=>s+=String.fromCharCode(c));
   est('Subiendo el grupo…');
   let r=await ghw('/repos/'+FREPO+'/contents/entrada/'+id+'.xlsx',{method:'PUT',body:JSON.stringify({message:'subida '+id,branch:'datos',content:btoa(s)})});
-  if(r.status===401||r.status===403||r.status===404){localStorage.removeItem('fx_clave');throw new Error('La clave del facturador no sirve. Pega una nueva.')}
+  if(r.status===401){localStorage.removeItem('fx_clave');throw new Error('La clave del facturador no sirve. Pega una nueva.')}
+  if(r.status===403||r.status===404)throw new Error('GitHub rechazó la subida ('+r.status+'): límite de uso o la clave no tiene permiso de escritura en el facturador.')
   if(!r.ok)throw new Error('No pude subir el grupo ('+r.status+')');
-  const disp=async f=>{const x=await ghw('/repos/'+FREPO+'/actions/workflows/'+f+'.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{id,nombre:name,cuenta:cuenta==='gustavo'?'tavo':'hugo'}})});if(x.status!==204)throw new Error('No pude iniciar el proceso ('+x.status+')')};
+  const disp=async f=>{const x=await ghw('/repos/'+FREPO+'/actions/workflows/'+f+'.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{id,nombre:name,cuenta:cta==='gustavo'?'tavo':'hugo'}})});if(x.status!==204)throw new Error('No pude iniciar el proceso ('+x.status+')')};
   est('Revisando el grupo…');await disp('previa');let pv=null;
   for(let i=0;i<100&&!pv;i++){await slp(2500);pv=await jres('resultados/'+id+'-previa.json')}
   if(!pv)throw new Error('GitHub tardó demasiado. Inténtalo de nuevo.');
   if(pv.error)throw new Error(pv.error);if(pv.ya)throw new Error('Este grupo ya se procesó.');
   if(pv.avisos&&pv.avisos.length)throw new Error(pv.avisos.join(' · '));
-  est('Creando '+pv.n+' borradores en Dataico…');await disp('crear');let pr=null;
+  est('Creando '+pv.n+' borradores en Dataico…');localStorage.setItem(pkey(cta),JSON.stringify({id,n:pv.n,t:Date.now()}));await disp('crear');let pr=null;
   for(let i=0;i<400;i++){await slp(3000);pr=await jres('resultados/'+id+'-progreso.json');if(pr){est('Creando borradores: '+pr.hechas+' de '+(pr.total||pv.n));if(pr.estado==='listo'||pr.estado==='error')break}}
   if(!pr||pr.estado!=='listo')throw new Error((pr&&pr.error)||'No terminó. Revisa el facturador.');
-  const d=hecho();d.push(g.it);localStorage.setItem(hk(),JSON.stringify(d));
-  BUSY=false;armar();est('✓ '+pr.hechas+' borradores creados (sin enviar a la DIAN). Tu mamá los revisa y envía.');return true}
- catch(e){BUSY=false;b.disabled=false;b.textContent='Aceptar y crear borradores';est('<span style="color:var(--red,#d00)">'+esc(e.message)+'</span>');return false}}
+  const d=hecho(cta);d.push(g.it);localStorage.setItem(hk(cta),JSON.stringify(d));localStorage.removeItem(pkey(cta));
+  BUSY=false;document.querySelectorAll('#seg button').forEach(x=>x.disabled=false);armar();est('✓ '+pr.hechas+' borradores creados (sin enviar a la DIAN). Tu mamá los revisa y envía.');return true}
+ catch(e){BUSY=false;document.querySelectorAll('#seg button').forEach(x=>x.disabled=false);b.disabled=false;b.textContent='Aceptar y crear borradores';est('<span style="color:var(--red,#d00)">'+esc(e.message)+'</span>');return false}}
 function confirmar(g){return new Promise(ok=>{const T=cuenta==='gustavo',sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA'),d=$('dlg');
  d.innerHTML='<div class="dh">¿Confirmas este grupo?</div><div class="dl"><div><span>Cuenta</span><b>'+ACC[cuenta]+'</b></div><div><span>Dataico de</span><b>'+ACC[cuenta]+'</b></div><div><span>Cliente</span><b>Consumidor final · efectivo</b></div><div><span>Grupo</span><b>'+(hecho().length+1)+' de '+NGR+'</b></div><div><span>Facturas</span><b>'+g.it.length+' ('+sn.length+' sin IVA, '+cn.length+' con IVA)</b></div><div><span>Total</span><b>'+money(g.t)+'</b></div><div><span>Qué pasa</span><b>'+'Se crean '+g.it.length+' borradores en el Dataico de '+ACC[cuenta]+'</b></div></div><div class="dn">'+'Son borradores: no se envían a la DIAN hasta que se revisen y se envíen desde Dataico. Los productos del grupo quedan descontados.'+'</div><div class="db"><button id="dno">Cancelar</button><button class="ok" id="dsi">Confirmar</button></div>';
  d.onclose=()=>ok(d.returnValue==='si');$('dno').onclick=()=>d.close('no');$('dsi').onclick=()=>d.close('si');d.showModal()})}
