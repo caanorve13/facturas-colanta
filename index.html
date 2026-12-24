@@ -394,10 +394,11 @@ function pintaTot(){if(!CALC)return;const d=D[cuenta],T=CALC.T,g=new Date(d.gene
 function bloqueTope(d,V){
  if(!V)return'<div class="warn" style="margin:12px 16px 0"><b>Sin tope en pesos:</b> '+esc(bloqueo(d,null,Date.now())||'no se pudo calcular')+'</div>';
  const fila=(a,b)=>'<div class="item"><div class="n">'+a+'</div><div class="v">'+b+'</div></div>',si=(ok,t)=>'<div class="warn'+(ok?' okk':'')+'" style="margin:8px 16px 0">'+(ok?'✓ ':'⚠ ')+t+'</div>';
- const falta=V.recortado+V.iva5+V.otros,por=[];
- if(V.recortado>0)por.push('tope '+money(V.recortado));if(V.iva5>0)por.push('IVA 5 % '+money(V.iva5));if(V.otros>0)por.push('sin crear en Dataico, canastas o anchetas '+money(V.otros));if(V.sinPrecio>0)por.push(fu(V.sinPrecio)+' unidades sin precio');
+ /* el sobrante es neto (resta lo vendido con otro código): está completo si lo que se va a facturar llega a ese valor */
+ const falta=V.sobrante-V.seVa,entero=falta<10000,por=[];
+ if(V.iva5>0)por.push('IVA 5 % '+money(V.iva5));if(V.otros>0)por.push('sin crear en Dataico, canastas o anchetas '+money(V.otros));if(V.sinPrecio>0)por.push(fu(V.sinPrecio)+' unidades sin precio');if(V.cupo<V.sobrante)por.push('el tope de compras + 10 %');
  return fila('Sobrante',money(V.sobrante))+fila('Sobrante + 10 %',money(V.mas))+fila('Se va a facturar',money(V.seVa))
-  +si(!por.length,por.length?'No se factura todo el sobrante: '+(falta>0?'faltan '+money(falta)+' · ':'')+por.join(', '):'Se factura todo el sobrante')
+  +si(entero,entero?'Se factura todo el sobrante':'No se factura todo el sobrante: faltan '+money(falta)+(por.length?' · '+por.join(', '):''))
   +si(V.seVa<=V.cupo+1,(V.seVa<=V.cupo+1?'No pasa del tope (sobrante + 10 %)':'Pasa del tope')+(V.cupo<V.mas-1?'. Máximo real hoy '+money(V.cupo)+' (compras + 10 % menos lo ya facturado)':''))
   +(V.fuera.length?'<details class="avisos" style="margin:4px 16px 0"><summary>No se factura por el tope ('+V.fuera.length+(V.fuera.length===1?' producto':' productos')+')</summary>'+V.fuera.map(x=>'<div class="avl">'+esc(x.k+' · '+(((d.productos||{})[x.k]||{}).n||x.k))+': '+fu(x.q)+' u · '+money(x.v)+'</div>').join('')+'</details>':'')}
 const CAT0={...CAT};
