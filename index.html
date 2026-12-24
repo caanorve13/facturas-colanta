@@ -137,14 +137,14 @@ main{padding:0 12px}
 </main>
 <dialog id="dlg"></dialog><div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23n";
+var VERSION="2026-12-23p";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
 document.addEventListener("visibilitychange",function(){if(!document.hidden)revisar()});setInterval(revisar,300000);revisar();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
 const C={sin_iva:["0105","0621","0497","2503","0450","0517","0532","1426","1424","1408"],gravado:["4737","4768","4403","4732","6099","1063","4767","7216","6027","7354","6069","7225","4765","7350","4724","7241","7217"],
-min_stock:50,sin_iva_rango:[100000,1000000],gravado_rango:[80000,300000],pA:.73,pB:.88};
+min_stock:0,sin_iva_rango:[100000,1000000],gravado_rango:[80000,300000],pA:.73,pB:.88};
 const CAT={"4768":["PQ YAGUR BOLSA 200 GX6U",7700],"4767":["PQ YAGUR BOLSA 150GX10U",9950],"4737":["PAQ SUPERBOOM HOJUELAS AZUCARADAS 170GX3",9000],"4732":["SUPERBOOM HOJUELAS AZUCARADAS 170G",3150],"4403":["YOGURKID CEREAL AZUC MELO COLANTA X132G",2100],"2503":["QUESO CREMA X 150 GR",3800],"1426":["QUESITO COLANTA X 380G",8250],"1424":["QUESITO MONTEFRIO X 380G",7700],"1408":["QUESITO MONTEFRIO X 200G",4250],"1063":["AVENA UHT COLANTA BOL X200ML X6U",10200],"0621":["LECHE UHT ENTMONTEFRIO BOLS 900X6 X 5400 ML",21850],"0532":["LECHE POLVO ENTERA COLANTA X900G",30250],"0517":["LECHE POLVO ENT X 200 GR",7400],"0497":["LUHT DESLACTOSADA COLANTA BOLSA X 1000 ML",4800],"0105":["L.PAST ENTERA COLANTA BOL X1000ML",3500],"7216":["CHORIZO TERNERA COLANTA DPACK X100G",3850],"6099":["TAMPICO X 330",1500],"0450":["LECHE UHT ENTERA BOLSA 400ML",1800],"4765":["PQ YAGUR VASO 150GX4", 4900],"4724":["SUPERBOOM ARROZ  ACHOCOLATADO 169G", 3200],"7354":["CHORIZO CAMPESINO COLANTA X450G", 14900],"7350":["CHORIZO CON TERNERA COLANTA X 450G", 15800],"7217":["CHORIZO CAMPESINO COLANTA X50G X2U", 3450],"6027":["TAMPICO x 6", 4200],"7225":["CHORIZO STARROSANO COLANTA X500G", 16950],"6069":["TAMPICO X 500", 2350],"7241":["CHORIZO STARROSANO DUOPACK COLANTA X100G", 3800]};
 const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1)), rf=(a,b)=>a+Math.random()*(b-a), P=k=>CAT[k][1];
 const money=n=>'$'+Math.round(n).toLocaleString('es-CO');
@@ -161,7 +161,7 @@ function generar(inv,sinT,gravT){
  const gSin=cap=>{const r=Math.random(),q={};
   if(r<C.pA&&'0105' in disp)return['A solo leche',take(q,'0105',Math.floor(cap/P('0105'))),q];
   if(r<C.pB&&'0105' in disp&&'0621' in disp){let s=take(q,'0621',ri(5,10));s+=take(q,'0105',Math.floor((cap-s)*rf(.5,.8)/P('0105')));return['B leche+quesos',fill(q,s,cap,['2503','1408','1424','1426'],5),q]}
-  let s=0;const sk=['0497','2503','0450','0517','0532','1426','1424','1408',...(C.otros||[])].filter(k=>k in disp);
+  let s=0;const sk=['0621','0497','2503','0450','0517','0532','1426','1424','1408',...(C.otros||[])].filter(k=>k in disp);
   sample(sk,Math.min(sk.length,ri(3,5))).forEach(k=>s+=take(q,k,Math.floor(cap*rf(.1,.3)/P(k))));return['C varios derivados',fill(q,s,cap,sk,8),q]};
  const gGrav=cap=>{const q={};let s=0;sample(grav,Math.min(grav.length,ri(2,4))).forEach(k=>{const n=Math.min(Math.max(1,Math.floor(cap*rf(.15,.4)/P(k))),Math.floor((cap-s)/P(k)));if(n>0)s+=take(q,k,n)});return['Con IVA',fill(q,s,cap,grav,6),q]};
  const run=(target,lo,hi,fn)=>{const out=[];let tot=0,fails=0;
@@ -239,8 +239,9 @@ async function informeDia(){const k=getKey(),el=$('inf');if(!k||!el)return;
  try{const r=await fetch(REPO+'informe.json?ref=datos',{headers:NUBE?{Accept:'application/vnd.github.raw+json'}:{Authorization:'Bearer '+k,Accept:'application/vnd.github.raw+json'},cache:'no-store'});
   if(!r.ok){el.innerHTML='';return}
   const d=await r.json();if(!d||!d.html)return;
-  el.innerHTML='<div class="cap">Informe del día</div><div class="card"><details><summary class="row" style="cursor:pointer"><label style="cursor:pointer">'+esc(d.asunto||'Informe diario')+'</label><span class="pre">Ver</span></summary><iframe sandbox title="Informe" style="width:100%;height:70vh;border:0;background:#fff" srcdoc="'+esc(d.html)+'"></iframe></details></div>'}
- catch(e){el.innerHTML=''}}
+  el.innerHTML='<div class="cap">Informe del día</div><div class="card"><details><summary class="row" style="cursor:pointer"><label style="cursor:pointer">'+esc(d.asunto||'Informe diario')+'</label><span class="pre">Ver</span></summary><iframe sandbox="allow-same-origin" title="Informe" id="ifr" style="width:100%;height:600px;border:0;background:#fff;display:block" scrolling="no" srcdoc="'+esc(d.html)+'"></iframe></details></div>'}
+ catch(e){el.innerHTML=''}
+ const f=$('ifr');if(f){const aj=()=>{try{f.style.height=(f.contentDocument.documentElement.scrollHeight+8)+'px'}catch(e){}};f.onload=aj;const dt=f.closest('details');if(dt)dt.addEventListener('toggle',()=>setTimeout(aj,50));window.addEventListener('resize',aj)}}
 async function cargar(a){
  const k=getKey();if(!k){EST[a]='nokey';return}
  EST[a]='load';pintar();
@@ -386,7 +387,7 @@ $('infx').onclick=async()=>{const b=$('infx'),t=b.textContent;b.disabled=true;tr
 (async function init(){
  const m=location.hash.match(/[#&]k=([^&]+)/),mc=location.hash.match(/[#&]c=(hugo|gustavo)/);if(mc){cuenta=mc[1];try{localStorage.setItem('fx_cuenta',cuenta)}catch(e){}}const mw=location.hash.match(/[#&]w=([^&]+)/);if(mw){try{localStorage.setItem('fx_clave',decodeURIComponent(mw[1]))}catch(e){}}if(m){try{localStorage.setItem('ic_clave',decodeURIComponent(m[1]))}catch(e){}}if(m||mw||mc)history.replaceState(null,'',location.pathname+location.search)
  await abrir(cuenta)})();
-function avisoTxt(a){const m=a.match(/AVISO: (\w+) sin existencias/);if(m){const k=m[1],n=I[k]||0;return esc((CAT[k]?CAT[k][0]:k)+' ('+k+'): solo hay '+n+' unidades; se dejan '+C.min_stock+' de reserva o no tiene precio, así que no se usó.')}return esc(a.replace('AVISO: ',''))}
+function avisoTxt(a){const m=a.match(/AVISO: (\w+) sin existencias/);if(m){const k=m[1],n=I[k]||0;return esc((CAT[k]?CAT[k][0]:k)+' ('+k+'): solo hay '+n+' unidades o no tiene precio, así que no se usó.')}return esc(a.replace('AVISO: ',''))}
 function render(G,avisos,falta){
  const sum=f=>G.filter(g=>f(g[0])).reduce((a,g)=>a+g[1],0),cnt=f=>G.filter(g=>f(g[0])).length,S=t=>t!='Con IVA',V=t=>t=='Con IVA',tn=t=>t=='Con IVA'?'Con IVA':'Sin IVA';
  const use={};G.forEach(g=>{for(const k in g[2])use[k]=(use[k]||0)+g[2][k]});
@@ -434,7 +435,7 @@ function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
  const sinT=Math.max(0,z.sin-ds),conT=Math.max(0,Math.round(z.con*1.19)-dc),left=NGR-done.length,r=$('res');$('go').style.display='';
  if(left<=0||(sinT<1e5&&conT<8e4)){GR=[];r.style.display='block';r.innerHTML='<div class="warn okk"><b>Listo: no queda nada por facturar.</b></div>'+(done.length?'<div class="state">Hoy se crearon '+done.length+' grupos.</div>':'');$('go').style.display='none';return}
  const PR=D[cuenta].productos||{};Object.keys(Iw).forEach(k=>{const x=PR[k];if(!CAT[k]&&x&&x.p>0&&!CAN.has(k))CAT[k]=[x.n,x.iva===19?Math.round(x.p*1.19):x.p]});
- const P19=Object.keys(Iw).filter(k=>CAT[k]&&D[cuenta].productos&&D[cuenta].productos[k]&&D[cuenta].productos[k].iva===19&&!CAN.has(k));C.gravado=P19;C.resIva=5;
+ const P19=Object.keys(Iw).filter(k=>CAT[k]&&D[cuenta].productos&&D[cuenta].productos[k]&&D[cuenta].productos[k].iva===19&&!CAN.has(k));C.gravado=P19;C.resIva=0;
  if(!window.C0)window.C0=C.sin_iva.slice();
  const OT=Object.keys(Iw).filter(k=>CAT[k]&&!CAN.has(k)&&!['9795','0101'].includes(k)&&!(PR[k]&&(PR[k].iva===19||PR[k].iva===5))&&!/CANASTA|ANCHETA/i.test(CAT[k][0])&&!window.C0.includes(k));
  C.sin_iva=[...window.C0,...OT];C.otros=OT;if(OT.length){C.pA=.45;C.pB=.55}
@@ -444,7 +445,7 @@ function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
  const sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA'),noF=sinT+conT-tot;
  r.style.display='block';
  r.innerHTML='<div class="hero"><div class="stat full"><small>Próximo grupo por facturar · '+ACC[cuenta]+' · grupo '+(done.length+1)+' de '+NGR+'</small><strong>'+money(g.t)+'</strong><span>'+g.it.length+' facturas en este grupo · en total falta por facturar '+money(sinT+conT)+' (IVA incluido)</span></div><div class="stat"><small>Sin IVA</small><strong>'+money(sn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+sn.length+' facturas</span></div><div class="stat"><small>Con IVA</small><strong>'+money(cn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+cn.length+' facturas</span></div></div><div id="est"></div>'
- +(noF>1e4?'<div class="warn">Quedan '+money(noF)+' sin poder facturarse: no hay producto suficiente o no tiene precio.</div>':'')
+ +(noF>1e4?'<div class="warn">Quedan '+money(noF)+' por fuera de este reparto: son canastas, productos con IVA 5 % o sin precio, que no se facturan por regla, y sobrantes que no alcanzan para armar facturas.</div>':'')
 +(avisos.length?'<details class="avisos"><summary>'+avisos.length+' productos que no se usaron (ver por qué)</summary>'+avisos.map(a=>'<div class="avl">'+avisoTxt(a)+'</div>').join('')+'</details>':'');
  const b=$('go');b.disabled=false;b.className='go';b.textContent='Aceptar y crear borradores'}
 function wkey(){return NUBE?'nube':(localStorage.getItem('fx_clave')||'')}

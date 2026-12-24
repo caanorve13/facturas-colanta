@@ -1,5 +1,5 @@
 /* Pide siempre la versión nueva; la guardada solo se usa sin conexión. No guarda consultas con nc= ni a api.github.com. */
-var K="facturas-copia-2026-12-23n";
+var K="facturas-copia-2026-12-23p";
 self.addEventListener("install",function(){self.skipWaiting()});
 self.addEventListener("activate",function(e){e.waitUntil(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!==K}).map(function(k){return caches.delete(k)}))}).then(function(){return self.clients.claim()}))});
 self.addEventListener("fetch",function(e){var r=e.request;if(r.method!=="GET")return;
