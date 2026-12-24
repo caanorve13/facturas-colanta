@@ -79,7 +79,7 @@ details.avisos[open]>summary::after{transform:rotate(90deg)}
 .warn.okk{background:color-mix(in srgb,var(--green) 14%,var(--card))}
 .row .tag{margin-left:6px}
 </style></head><body><main>
-<h1>Facturas</h1><p class="sub">Elige la cuenta, revisa la nevera, pon los valores y descarga el Excel.</p>
+<h1>Facturas</h1><p class="sub">Elige la cuenta, revisa lo que falta y acepta el grupo.</p>
 <div class="seg" id="seg" role="tablist" aria-label="Cuenta"><button role="tab" aria-selected="false" data-a="hugo">Hugo</button><button role="tab" aria-selected="false" data-a="gustavo">Tavo</button></div>
 
 <div class="cap" id="dcap">Datos del día</div>
@@ -94,7 +94,7 @@ details.avisos[open]>summary::after{transform:rotate(90deg)}
 <div class="cap" id="nevcap" hidden>Nevera por ruta</div>
 <div class="card" id="nev" hidden><div id="nevl"></div><div class="row fixed" id="nsf"><label>Sin facturar<span class="em">se actualiza al editar la nevera</span></label><span class="pre">$</span><span class="vbox" id="nsfv">0</span></div><div class="btns"><button class="chip" id="nevreset">Restablecer nevera</button></div></div>
 
-<div class="cap">Inventario de Dataico</div>
+<div hidden><div class="cap">Inventario de Dataico</div>
 <div class="card">
  <button class="drop" id="pick"><span class="ic" style="background:#007aff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></span><span id="fn">O sube un archivo del inventario</span></button>
  <input type="file" id="file" accept=".xlsx,.csv,.tsv,.txt,text/*" hidden>
@@ -103,18 +103,18 @@ details.avisos[open]>summary::after{transform:rotate(90deg)}
  <div class="btns" id="back" hidden><button class="chip" id="usecalc">Usar el cálculo del día</button></div>
 </div>
 
-<div class="cap">Valores a facturar</div>
+</div><div hidden><div class="cap">Valores a facturar</div>
 <div class="card">
  <div class="row"><span class="ic" style="background:#5856d6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg></span><label for="sin">Sin IVA</label><span class="pre">$</span><input id="sin" aria-label="Valor a facturar sin IVA, en pesos" inputmode="numeric" placeholder="0" autocomplete="off"></div>
  <div class="row"><span class="ic" style="background:#ff9500"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></span><label for="grav">Con IVA</label><span class="pre">$</span><input id="grav" aria-label="Valor a facturar con IVA, en pesos" inputmode="numeric" placeholder="0" autocomplete="off"></div>
 </div>
-<div class="state" id="sug" hidden></div><div class="btns" id="sugb" hidden><button class="chip" id="usesug">Usar lo sugerido</button></div>
+</div><div class="state" id="sug" hidden></div><div class="btns" id="sugb" hidden><button class="chip" id="usesug">Usar lo sugerido</button></div>
 <div id="msg"></div>
 <div id="res"></div>
 </main>
 <div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23f";
+var VERSION="2026-12-23g";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -129,9 +129,9 @@ const num=s=>s.trim()?parseFloat(s.replace(/\./g,'').replace(',','.')):0;
 function wchoice(sk,w){let t=w.reduce((a,b)=>a+b,0),r=Math.random()*t;for(let i=0;i<sk.length;i++){r-=w[i];if(r<0)return sk[i]}return sk[sk.length-1]}
 function sample(arr,n){const a=[...arr];for(let i=a.length-1;i>0;i--){const j=ri(0,i);[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,n)}
 function generar(inv,sinT,gravT){
- const avisos=[],sin=C.sin_iva.filter(k=>(inv[k]||0)>C.min_stock&&CAT[k]),grav=C.gravado.filter(k=>(inv[k]||0)>C.min_stock&&CAT[k]);
+ const avisos=[],sin=C.sin_iva.filter(k=>(inv[k]||0)>C.min_stock&&CAT[k]),rv=k=>C.resIva!=null&&C.gravado.includes(k)?C.resIva:C.min_stock,grav=C.gravado.filter(k=>(inv[k]||0)>rv(k)&&CAT[k]);
  [...C.sin_iva,...C.gravado].forEach(k=>{if(!sin.includes(k)&&!grav.includes(k))avisos.push(`AVISO: ${k} sin existencias suficientes o sin precio; no se usa`)});
- const disp={};[...sin,...grav].forEach(k=>disp[k]=inv[k]-C.min_stock);
+ const disp={};[...sin,...grav].forEach(k=>disp[k]=inv[k]-rv(k));
  const take=(q,k,n)=>{n=Math.min(n,disp[k]);if(n>0){q[k]=(q[k]||0)+n;disp[k]-=n}return Math.max(n,0)*P(k)};
  const fill=(q,s,cap,skus,tope)=>{skus=skus.filter(k=>k in disp);const w=skus.map(k=>Math.sqrt(Math.max(disp[k],0)));if(!w.reduce((a,b)=>a+b,0))return s;
   for(let i=0;i<400;i++){const k=wchoice(skus,w);if(disp[k]>0&&s+P(k)<=cap&&(k in q||Object.keys(q).length<tope))s+=take(q,k,1);if(cap-s<400)break}return s};
@@ -285,12 +285,12 @@ function pintar(){
  if(ok){m.innerHTML='';const d=D[cuenta];$('desde').value=DESDE[cuenta]||d.inicio;pintaNev()}
  else{$('dcap').textContent='Datos del día';$('dbody').innerHTML='';
   if(e==='load')m.innerHTML='<div class="state"><span class="spin" style="border-color:var(--ink3);border-top-color:var(--blue)"></span> Cargando datos de '+N+'…</div>';
-  else if(e==='nokey')m.innerHTML='<div class="state">Para ver los datos del día pega la clave de acceso, o sube un archivo abajo.</div>'+CONN;
-  else if(e==='auth')m.innerHTML='<div class="err">La clave no sirve o venció. Pega una nueva, o sube un archivo abajo.</div>'+CONN;
-  else if(e==='limit')m.innerHTML='<div class="err">Se alcanzó el límite de consultas a GitHub. Espera unos minutos y vuelve a intentar, o sube un archivo abajo.</div><div class="btns"><button class="chip" id="retry">Reintentar</button></div>';
+  else if(e==='nokey')m.innerHTML='<div class="state">Para ver los datos del día pega la clave de acceso,.</div>'+CONN;
+  else if(e==='auth')m.innerHTML='<div class="err">La clave no sirve o venció. Pega una nueva,.</div>'+CONN;
+  else if(e==='limit')m.innerHTML='<div class="err">Se alcanzó el límite de consultas a GitHub. Espera unos minutos y vuelve a intentar,.</div><div class="btns"><button class="chip" id="retry">Reintentar</button></div>';
   else if(e==='404'&&cuenta==='gustavo')m.innerHTML='<div class="state">Aún no hay datos de Tavo hoy. Puedes volver a intentar más tarde o subir un archivo abajo.</div><div class="btns"><button class="chip" id="retry">Reintentar</button></div>';
-  else if(e==='404')m.innerHTML='<div class="state">No se encontraron los datos de '+N+'. Puede que la clave no tenga acceso. Puedes subir un archivo abajo.</div><div class="btns"><button class="chip" id="retry">Reintentar</button><button class="chip" id="cambiar">Cambiar clave</button></div>';
-  else m.innerHTML='<div class="err">No se pudieron leer los datos de '+N+'. Revisa la conexión o sube un archivo abajo.</div><div class="btns"><button class="chip" id="retry">Reintentar</button></div>'}}
+  else if(e==='404')m.innerHTML='<div class="state">No se encontraron los datos de '+N+'. Puede que la clave no tenga acceso.</div><div class="btns"><button class="chip" id="retry">Reintentar</button><button class="chip" id="cambiar">Cambiar clave</button></div>';
+  else m.innerHTML='<div class="err">No se pudieron leer los datos de '+N+'. Revisa la conexión.</div><div class="btns"><button class="chip" id="retry">Reintentar</button></div>'}}
 function pintaNev(){const d=D[cuenta],ru=(CALC||calcular(d,DESDE[cuenta]||d.inicio,hoy(),NEV[cuenta])).rutas;
  $('nevl').innerHTML=ru.map((x,i)=>x.tipo==='real'
   ?'<div class="row"><label>'+esc(x.r)+'<span class="tag">real</span><span class="em">equipo · '+nw(x.fecha?fdate(x.fecha):'sin fecha')+'</span></label><span class="pre">$</span><span class="vbox">'+fu(x.valor)+'</span></div>'
@@ -391,4 +391,64 @@ $('go').onclick=async()=>{const b=$('go');
   blob=await excel(G);fname='facturas '+new Date().toLocaleDateString('es-CO',{day:'numeric',month:'long'})+'.xlsx';
   render(G,avisos,falta);b.disabled=false;b.className='go dl';b.textContent='Descargar Excel';$('res').scrollIntoView({behavior:'smooth'})}
  catch(e){$('msg').innerHTML='<div class="err">Error: '+esc(e.message)+'</div>';b.disabled=false;b.textContent='Generar facturas'}};
+
+/* ===== Grupo único: propone y se acepta con un botón ===== */
+const FREPO='caanorve13/facturador-dataico',NGR=4;let GR=[],AUTO=null,BUSY=false;
+const hk=()=>'fx_done_'+cuenta+'_'+((D[cuenta]&&D[cuenta].generado)||'');
+const hecho=()=>{try{return JSON.parse(localStorage.getItem(hk())||'[]')}catch(e){return[]}};
+function repartir(G,n){const gs=Array.from({length:n},()=>({t:0,it:[]}));
+ for(const cl of[g=>g[0]!='Con IVA',g=>g[0]=='Con IVA'])G.filter(cl).sort((a,b)=>b[1]-a[1]).forEach(g=>{const m=gs.reduce((a,b)=>a.t<=b.t?a:b);m.it.push(g);m.t+=g[1]});
+ return gs.filter(g=>g.it.length)}
+function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
+ const done=hecho(),z=sfIva(CALC.T),Iw={...ICALC};let ds=0,dc=0;
+ done.forEach(g=>g.forEach(([t,s,q])=>{for(const k in q)Iw[k]=(Iw[k]||0)-q[k];t=='Con IVA'?dc+=s:ds+=s}));
+ const left=NGR-done.length,r=$('res');$('go').style.display='';
+ if(left<=0||(z.sin-ds<1e5&&z.con-dc<8e4)){GR=[];r.style.display='block';r.innerHTML='<div class="warn okk"><b>Listo: no queda nada por facturar.</b></div>'+(done.length?'<div class="state">Hoy se crearon '+done.length+' grupos.</div>':'');$('go').style.display='none';return}
+ const PR=D[cuenta].productos||{};Object.keys(Iw).forEach(k=>{const x=PR[k];if(!CAT[k]&&x&&x.p>0&&!CAN.has(k))CAT[k]=[x.n,x.iva===19?Math.round(x.p*1.19):x.p]});
+ const P19=Object.keys(Iw).filter(k=>CAT[k]&&D[cuenta].productos&&D[cuenta].productos[k]&&D[cuenta].productos[k].iva===19&&!CAN.has(k));C.gravado=P19;C.resIva=5;
+ const{G,avisos}=generar(Iw,Math.max(0,z.sin-ds),Math.max(0,z.con-dc));
+ GR=repartir(G,left);const g=GR[0],tot=GR.reduce((a,x)=>a+x.t,0);
+ const sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA');
+ r.style.display='block';
+ r.innerHTML='<div class="cap">Por facturar</div><div class="hero"><div class="stat full"><small>Falta por facturar</small><strong>'+money(z.sin+z.con-ds-dc)+'</strong><span>'+GR.length+' grupos · ya hechos hoy: '+done.length+'</span></div></div>'
+ +'<div class="cap">Siguiente grupo</div><div class="hero"><div class="stat full"><small>Este grupo</small><strong>'+money(g.t)+'</strong><span>'+g.it.length+' facturas</span></div><div class="stat"><small>Sin IVA</small><strong>'+money(sn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+sn.length+' facturas</span></div><div class="stat"><small>Con IVA</small><strong>'+money(cn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+cn.length+' facturas</span></div></div><div id="est"></div>'
+ +(avisos.length?'<div class="warn" style="margin-top:12px">'+avisos.length+' avisos de existencias (productos sin stock suficiente).</div>':'');
+ const b=$('go');b.disabled=false;b.className='go';b.textContent=cuenta==='gustavo'?'Aceptar y crear borradores':'Aceptar y descargar Excel'}
+function wkey(){return localStorage.getItem('fx_clave')||''}
+async function ghw(p,o={}){const r=await fetch('https://api.github.com'+p,{...o,headers:{Authorization:'Bearer '+wkey(),Accept:'application/vnd.github+json',...(o.headers||{})}});return r}
+const est=m=>{const e=$('est');if(e)e.innerHTML='<div class="state">'+m+'</div>'};
+const slp=ms=>new Promise(r=>setTimeout(r,ms));
+async function jres(p){const r=await ghw('/repos/'+FREPO+'/contents/'+p+'?ref=datos&t='+Date.now(),{headers:{Accept:'application/vnd.github.raw+json'}});return r.ok?r.json():null}
+async function crear(g){
+ if(!wkey()){est('Falta la clave de escritura del facturador. Ábrela una vez desde el enlace del Facturador (misma clave) o pégala:<div class="row"><input id="wk" type="password" placeholder="Clave del facturador" style="width:100%;text-align:left"></div><div class="btns"><button class="chip" id="wkb">Guardar clave</button></div>');
+  $('wkb').onclick=()=>{const v=$('wk').value.trim();if(v){localStorage.setItem('fx_clave',v);crear(g)}};return false}
+ BUSY=true;const b=$('go');b.disabled=true;b.innerHTML='<span class="spin"></span>';
+ try{const blob=await excel(g.it.map((x,i)=>x)),name='facturas '+new Date().toLocaleDateString('es-CO',{day:'numeric',month:'long'})+'.xlsx';
+  const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const buf=new Uint8Array(await blob.arrayBuffer());let s='';buf.forEach(c=>s+=String.fromCharCode(c));
+  est('Subiendo el grupo…');
+  let r=await ghw('/repos/'+FREPO+'/contents/entrada/'+id+'.xlsx',{method:'PUT',body:JSON.stringify({message:'subida '+id,branch:'datos',content:btoa(s)})});
+  if(r.status===401||r.status===403||r.status===404){localStorage.removeItem('fx_clave');throw new Error('La clave del facturador no sirve. Pega una nueva.')}
+  if(!r.ok)throw new Error('No pude subir el grupo ('+r.status+')');
+  const disp=async f=>{const x=await ghw('/repos/'+FREPO+'/actions/workflows/'+f+'.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{id,nombre:name}})});if(x.status!==204)throw new Error('No pude iniciar el proceso ('+x.status+')')};
+  est('Revisando el grupo…');await disp('previa');let pv=null;
+  for(let i=0;i<100&&!pv;i++){await slp(2500);pv=await jres('resultados/'+id+'-previa.json')}
+  if(!pv)throw new Error('GitHub tardó demasiado. Inténtalo de nuevo.');
+  if(pv.error)throw new Error(pv.error);if(pv.ya)throw new Error('Este grupo ya se procesó.');
+  if(pv.avisos&&pv.avisos.length)throw new Error(pv.avisos.join(' · '));
+  est('Creando '+pv.n+' borradores en Dataico…');await disp('crear');let pr=null;
+  for(let i=0;i<400;i++){await slp(3000);pr=await jres('resultados/'+id+'-progreso.json');if(pr){est('Creando borradores: '+pr.hechas+' de '+(pr.total||pv.n));if(pr.estado==='listo'||pr.estado==='error')break}}
+  if(!pr||pr.estado!=='listo')throw new Error((pr&&pr.error)||'No terminó. Revisa el facturador.');
+  const d=hecho();d.push(g.it);localStorage.setItem(hk(),JSON.stringify(d));
+  BUSY=false;armar();est('✓ '+pr.hechas+' borradores creados (sin enviar a la DIAN). Tu mamá los revisa y envía.');return true}
+ catch(e){BUSY=false;b.disabled=false;b.textContent='Aceptar y crear borradores';est('<span style="color:var(--red,#d00)">'+esc(e.message)+'</span>');return false}}
+$('go').onclick=async()=>{if(!GR.length)return;const g=GR[0];
+ if(cuenta==='gustavo'){await crear(g);return}
+ const blob=await excel(g.it),f=new File([blob],'facturas Hugo '+(hecho().length+1)+'.xlsx',{type:blob.type});
+ const d=hecho();d.push(g.it);localStorage.setItem(hk(),JSON.stringify(d));
+ if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}
+ else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=f.name;a.click()}
+ armar()};
+const _ref=refresh;refresh=function(){_ref();armar()};
+(function(){const m=location.hash.match(/[#&]w=([^&]+)/);if(m)localStorage.setItem('fx_clave',decodeURIComponent(m[1]))})();
 </script></body></html>
