@@ -137,7 +137,7 @@ main{padding:0 12px}
 </main>
 <dialog id="dlg"></dialog><div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23k";
+var VERSION="2026-12-23l";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -331,9 +331,13 @@ function pintaTot(){if(!CALC)return;const d=D[cuenta],T=CALC.T,g=new Date(d.gene
   +(CALC.sp.length?w('Hay '+CALC.sp.length+' productos sin precio que no se pueden facturar (salen en el informe).'):'')
   +'<div style="padding:12px 16px 4px"><div class="stat full"><small>Sin facturar · '+ACC[cuenta]+'</small><strong>'+money(T.sf[1])+'</strong><span>'+fu(T.sf[0])+' unidades · del '+nw(fdate(CALC.desde))+' al '+nw(fdate(CALC.hasta))+'</span><span>Con IVA '+money(z.con)+' · Sin IVA '+money(z.sin)+'</span></div></div>'
   +it('Compras','c')+it('− Notas crédito','nc')+it('− Ventas en Dataico','v')+it('− Nevera','nev')+it('+ Ajuste por mínimo 0 por producto','aj')}
+const CAT0={...CAT};
+function aplicaPrecios(a){Object.keys(CAT).forEach(k=>{if(!(k in CAT0))delete CAT[k]});Object.assign(CAT,CAT0);const d=D[a];if(!d||!d.productos)return;
+ Object.keys(d.productos).forEach(s=>{const x=d.productos[s];if(x.p>0&&x.pf)CAT[s]=[(CAT[s]&&CAT[s][0])||x.n,x.iva===19?Math.round(x.p*1.19):x.p]})}
 async function abrir(a){cuenta=a;localStorage.setItem('fx_cuenta',a);SRC='calc';TXT='';FNAME='';FERR='';
+ CALC=null;ICALC={};window.GRC=null;const rs=$('res');if(rs){rs.innerHTML='';rs.style.display='none'}$('go').style.display='none';if($('inf'))$('inf').innerHTML='';if($('nevl'))$('nevl').innerHTML='';
  if(EST[a]!=='ok'){pintar();await cargar(a)}
- if(cuenta!==a)return;pintar();recalc()}
+ if(cuenta!==a)return;aplicaPrecios(a);pintar();recalc();informeDia()}
 $('seg').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.a!==cuenta){$('sin').value=$('grav').value='';MAN[b.dataset.a]=false;$('sug').hidden=$('sugb').hidden=true;abrir(b.dataset.a)}};
 $('dstat').onclick=e=>{const id=e.target.id;
  if(id==='conectar'){const v=$('ckey').value.trim();if(v){localStorage.setItem('ic_clave',v);EST[cuenta]='';abrir(cuenta)}}
@@ -435,7 +439,7 @@ function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
  C.sin_iva=[...window.C0,...OT];C.otros=OT;if(OT.length){C.pA=.45;C.pB=.55}
  const{G,avisos}=generar(Iw,sinT,conT);
  if(!G.length){GR=[];r.style.display='block';r.innerHTML='<div class="warn"><b>No se puede armar otro grupo.</b> Faltan '+money(sinT+conT)+' por facturar, pero sin existencias suficientes o fuera de la lista.</div>';$('go').style.display='none';return}
- GR=repartir(G,left);const g=GR[0],tot=GR.reduce((a,x)=>a+x.t,0);
+ GR=repartir(G,left);window.GRC=cuenta;const g=GR[0],tot=GR.reduce((a,x)=>a+x.t,0);
  const sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA'),noF=sinT+conT-tot;
  r.style.display='block';
  r.innerHTML='<div class="hero"><div class="stat full"><small>Siguiente grupo · '+ACC[cuenta]+' · '+(done.length+1)+' de '+NGR+'</small><strong>'+money(g.t)+'</strong><span>'+g.it.length+' facturas · falta por facturar '+money(sinT+conT)+' (con IVA incluido)</span></div><div class="stat"><small>Sin IVA</small><strong>'+money(sn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+sn.length+' facturas</span></div><div class="stat"><small>Con IVA</small><strong>'+money(cn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+cn.length+' facturas</span></div></div><div id="est"></div>'
@@ -474,7 +478,7 @@ async function crear(g){
 function confirmar(g){return new Promise(ok=>{const T=cuenta==='gustavo',sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA'),d=$('dlg');
  d.innerHTML='<div class="dh">¿Confirmas este grupo?</div><div class="dl"><div><span>Cuenta</span><b>'+ACC[cuenta]+'</b></div><div><span>Dataico de</span><b>'+ACC[cuenta]+'</b></div><div><span>Cliente</span><b>Consumidor final · efectivo</b></div><div><span>Grupo</span><b>'+(hecho().length+1)+' de '+NGR+'</b></div><div><span>Facturas</span><b>'+g.it.length+' ('+sn.length+' sin IVA, '+cn.length+' con IVA)</b></div><div><span>Total</span><b>'+money(g.t)+'</b></div><div><span>Qué pasa</span><b>'+'Se crean '+g.it.length+' borradores en el Dataico de '+ACC[cuenta]+'</b></div></div><div class="dn">'+'Son borradores: no se envían a la DIAN hasta que se revisen y se envíen desde Dataico. Los productos del grupo quedan descontados.'+'</div><div class="db"><button id="dno">Cancelar</button><button class="ok" id="dsi">Confirmar</button></div>';
  d.onclose=()=>ok(d.returnValue==='si');$('dno').onclick=()=>d.close('no');$('dsi').onclick=()=>d.close('si');d.showModal()})}
-$('go').onclick=async()=>{if(!GR.length)return;const g=GR[0];
+$('go').onclick=async()=>{if(!GR.length||window.GRC!==cuenta)return;const g=GR[0];
  if(!(await confirmar(g)))return;
  await crear(g)};
 const _ref=refresh;refresh=function(){_ref();armar()};
