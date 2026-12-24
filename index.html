@@ -85,6 +85,7 @@ details.avisos[open]>summary::after{transform:rotate(90deg)}
 <div class="cap" id="dcap">Datos del día</div>
 <div class="card" id="dcard">
  <div id="dstat"></div>
+ <div id="inf"></div>
  <div class="row" id="rango" hidden><label for="desde">Desde</label><input type="date" id="desde" aria-label="Fecha desde la que se cuentan las compras"></div>
  <div id="dbody"></div>
  <div class="btns" id="dbtn" hidden><button class="chip" id="inf">Descargar informe (Excel)</button></div>
@@ -113,7 +114,7 @@ details.avisos[open]>summary::after{transform:rotate(90deg)}
 </main>
 <div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23d";
+var VERSION="2026-12-23e";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -209,6 +210,13 @@ const nw=t=>'<span class="nw">'+esc(t)+'</span>';
 const fdate=iso=>{const m=String(iso||'').match(/^(\d{4})-(\d\d)-(\d\d)/);return m?new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('es-CO',{day:'numeric',month:'short'}):''};
 const NK=a=>'fx_nev_v2_'+a;
 function savedNev(a){try{const g=JSON.parse(localStorage.getItem(NK(a)));return g&&typeof g==='object'?g:{}}catch(e){return{}}}
+/* Informe del día (antes por correo): lo deja el flujo diario en datos/informe.json; se muestra aquí, sin scripts (iframe aislado). */
+async function informeDia(){const k=getKey(),el=$('inf');if(!k||!el)return;
+ try{const r=await fetch(REPO+'informe.json?ref=datos',{headers:{Authorization:'Bearer '+k,Accept:'application/vnd.github.raw+json'},cache:'no-store'});
+  if(!r.ok){el.innerHTML='';return}
+  const d=await r.json();if(!d||!d.html)return;
+  el.innerHTML='<div class="cap">Informe del día</div><div class="card"><details><summary class="row" style="cursor:pointer"><label style="cursor:pointer">'+esc(d.asunto||'Informe diario')+'</label><span class="pre">Ver</span></summary><iframe sandbox title="Informe" style="width:100%;height:70vh;border:0;background:#fff" srcdoc="'+esc(d.html)+'"></iframe></details></div>'}
+ catch(e){el.innerHTML=''}}
 async function cargar(a){
  const k=getKey();if(!k){EST[a]='nokey';return}
  EST[a]='load';pintar();
@@ -218,7 +226,7 @@ async function cargar(a){
   if(r.status===404){EST[a]='404';return}
   if(!r.ok)throw new Error('HTTP '+r.status);
   const d=await r.json();if(!d||!d.productos||!d.compras)throw new Error('formato');
-  D[a]=d;EST[a]='ok';if(!DESDE[a])DESDE[a]=d.inicio;
+  D[a]=d;EST[a]='ok';if(!DESDE[a])DESDE[a]=d.inicio;informeDia();
   /* Las facturas nuevas se arman con el precio de FACTURA DE VENTA de esta cuenta (d.productos[s].p, sin IVA). El Excel lleva el precio con IVA
      en los de 19 % (el facturador lo divide entre 1,19), así que aquí se sube al valor con IVA. */
   Object.keys(d.productos).forEach(s=>{const x=d.productos[s];if(x.p>0&&x.pf)CAT[s]=[(CAT[s]&&CAT[s][0])||x.n,x.iva===19?Math.round(x.p*1.19):x.p]});
