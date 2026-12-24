@@ -114,7 +114,7 @@ details.avisos[open]>summary::after{transform:rotate(90deg)}
 </main>
 <div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23e";
+var VERSION="2026-12-23f";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -356,7 +356,7 @@ async function informe(){if(!CALC)return;const d=D[cuenta],T=CALC.T,wb=new Excel
  return new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 $('inf').onclick=async()=>{const b=$('inf'),t=b.textContent;b.disabled=true;try{entregar(await informe(),'informe '+ACC[cuenta]+' '+hoy()+'.xlsx')}catch(e){$('msg').innerHTML='<div class="err">Error en el informe: '+esc(e.message)+'</div>'}b.disabled=false;b.textContent=t};
 (async function init(){
- const m=location.hash.match(/[#&]k=([^&]+)/);if(m){try{localStorage.setItem('ic_clave',decodeURIComponent(m[1]))}catch(e){}history.replaceState(null,'',location.pathname+location.search)}
+ const m=location.hash.match(/[#&]k=([^&]+)/),mc=location.hash.match(/[#&]c=(hugo|gustavo)/);if(mc){cuenta=mc[1];try{localStorage.setItem('fx_cuenta',cuenta)}catch(e){}}if(m){try{localStorage.setItem('ic_clave',decodeURIComponent(m[1]))}catch(e){}history.replaceState(null,'',location.pathname+location.search)}
  await abrir(cuenta)})();
 function avisoTxt(a){const m=a.match(/AVISO: (\w+) sin existencias/);if(m){const k=m[1],n=I[k]||0;return esc((CAT[k]?CAT[k][0]:k)+' ('+k+'): solo hay '+n+' u y se dejan '+C.min_stock+' de reserva, o no tiene precio. No se usó.')}return esc(a.replace('AVISO: ',''))}
 function render(G,avisos,falta){
