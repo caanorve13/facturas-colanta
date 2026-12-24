@@ -106,7 +106,9 @@ input::placeholder{color:var(--ink2);opacity:1;font-weight:400}
 .go{background:var(--boton);color:#fff}
 .boton:not(:disabled):active,.go:not(:disabled):active,.chip:not(:disabled):active{transform:scale(.98);opacity:.85}
 .boton:disabled,.go:disabled,.chip:disabled{opacity:.55}
-.go.cerrado:disabled{opacity:1;background:var(--card);color:var(--ink);border:2px dashed var(--ink2);font-weight:600}
+/* mientras los borradores salen solos no hay nada que crear a mano: solo la línea informativa */
+#manual.noche>:not(#noche){display:none!important}
+.info{font-size:15px;color:var(--ink2);padding:2px 4px}
 .btns{padding:8px 0}
 button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #d98e00;outline-offset:2px}
 .enlace{background:none;border:0;color:var(--acc);font:inherit;font-weight:700;min-height:48px;padding:0 8px;cursor:pointer}
@@ -159,7 +161,7 @@ nav button[aria-selected=true] svg{transform:translateY(-1px) scale(1.08)}
 <section data-s="resumen" id="p-resumen" role="tabpanel" aria-labelledby="t-resumen"><div id="dbody" hidden></div></section>
 <section data-s="facturas" id="p-facturas" role="tabpanel" aria-labelledby="t-facturas" hidden>
 <div id="lotesw" hidden></div>
-<div id="manual" hidden><h2 class="tit">Crear a mano</h2><div id="res" hidden></div><div id="msg" role="alert"></div><button type="button" class="go" id="go" style="display:none" disabled>Aceptar y crear borradores</button><button type="button" class="boton" id="gx" hidden>Descargar estas facturas en Excel</button></div>
+<div id="manual" hidden><p class="info" id="noche" hidden></p><h2 class="tit">Crear a mano</h2><div id="res" hidden></div><div id="msg" role="alert"></div><button type="button" class="go" id="go" style="display:none" disabled>Aceptar y crear borradores</button><button type="button" class="boton" id="gx" hidden>Descargar estas facturas en Excel</button></div>
 <div id="inf"></div>
 </section>
 <section data-s="neveras" id="p-neveras" role="tabpanel" aria-labelledby="t-neveras" hidden>
@@ -193,7 +195,7 @@ nav button[aria-selected=true] svg{transform:translateY(-1px) scale(1.08)}
 <dialog id="dlg"></dialog>
 <nav id="tabs" role="tablist" aria-label="Sección"><div><button type="button" role="tab" id="t-resumen" aria-controls="p-resumen" aria-selected="true" tabindex="0" data-s="resumen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/></svg>Resumen</button><button type="button" role="tab" id="t-facturas" aria-controls="p-facturas" aria-selected="false" tabindex="-1" data-s="facturas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>Facturas</button><button type="button" role="tab" id="t-neveras" aria-controls="p-neveras" aria-selected="false" tabindex="-1" data-s="neveras"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17H5V4a1 1 0 0 1 1-1zM5 10h14M8 6v2M8 13v3"/></svg>Neveras</button><button type="button" role="tab" id="t-ajustes" aria-controls="p-ajustes" aria-selected="false" tabindex="-1" data-s="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>Ajustes</button></div></nav>
 <script>
-var VERSION="2026-12-23s";
+var VERSION="2026-12-23t";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -284,6 +286,8 @@ const ACC={hugo:'Hugo',gustavo:'Tavo'},REPO=NUBE?'/gh/inventario-colanta/content
 const LEIDO={},REFALLO={},D={},EST={},NEV={},DESDE={},DEF={};let cuenta=localStorage.getItem('fx_cuenta')||'hugo',CALC=null;if(!ACC[cuenta])cuenta='hugo';
 const getKey=()=>NUBE?'nube':(localStorage.getItem('ic_clave')||localStorage.getItem('fx_clave')||'');
 const p2=n=>String(n).padStart(2,'0'),hoy=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
+/* Hasta el 29-dic los borradores los crea la tarea de cada noche: crearlos aquí facturaría dos veces. */
+const SOLO_NOCHE=()=>hoy()<='2026-12-29',TXT_NOCHE='Hasta el 29 de diciembre los borradores se crean solos cada noche. Revísalos en Dataico.';
 const fu=n=>Math.round(n).toLocaleString('es-CO'),esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const strip=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,''),norm=s=>strip(s).toUpperCase().trim();
 const nw=t=>'<span class="nw">'+esc(t)+'</span>';
@@ -418,7 +422,7 @@ const CONN='<div class="campo"><input id="ckey" aria-label="Clave de acceso" typ
 function pintar(){
  const e=EST[cuenta]||'',m=$('dstat'),ok=e==='ok',N=ACC[cuenta];
  document.querySelectorAll('#seg button').forEach(b=>{const on=b.dataset.a===cuenta;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
- ['dbody','lotesw','manual','nevcap','nev','ajw'].forEach(i=>$(i).hidden=!ok);$('ajc').textContent=N;
+ ['dbody','lotesw','manual','nevcap','nev','ajw'].forEach(i=>$(i).hidden=!ok);$('ajc').textContent=N;modoNoche();
  if(ok){m.innerHTML='';const d=D[cuenta];$('desde').value=DESDE[cuenta]||d.inicio;pintaNev();return}
  $('dbody').innerHTML='';$('lotesw').innerHTML='';
  const caja=(t,x,botones)=>'<div class="card pad vacio"><b>'+t+'</b>'+x+(botones||'')+'</div>';
@@ -500,8 +504,8 @@ function pintaTot(){if(!CALC)return;const d=D[cuenta],T=CALC.T,g=new Date(d.gene
  /* cómo se calcula: a precio de compra, para que las cuentas den exactas */
  const f=(a,v,sm,cl)=>'<div class="fila'+(cl?' '+cl:'')+'"><div><b>'+a+'</b>'+(sm?'<small>'+sm+'</small>':'')+'</div><b>'+v+'</b></div>';
  let como,sob;
- if(V){let netoV=0;V.rows.forEach(r=>netoV+=(r.c-r.nc)*r.p);const F=netoV/d.pesos.neto;let c=0,nc=0,v=0,nv=0;V.rows.forEach(r=>{c+=r.c*r.p;nc+=r.nc*r.p;v+=r.v*r.p;nv+=(r.nr+r.nf)*r.p});
-  sob=V.sobrante;como=f('Compras a Colanta',money(c/F))+f('− Devoluciones',money(nc/F))+f('− Ya facturado',money(v/F))+f('− En las neveras',money(nv/F))+f('Sobrante',money(V.sobrante),'','suma')
+ if(V){let netoV=0;V.rows.forEach(r=>netoV+=(r.c-r.nc)*r.p);const F=netoV/d.pesos.neto;let v=0,nv=0;V.rows.forEach(r=>{v+=r.v*r.p;nv+=(r.nr+r.nf)*r.p});
+  sob=V.sobrante;como=f('Compras a Colanta',money(d.pesos.compras-d.pesos.canastas_neto),'sin canastas')+f('− Devoluciones',money(d.pesos.notas))+f('− Ya facturado',money(v/F))+f('− En las neveras',money(nv/F))+f('Sobrante',money(V.sobrante),'','suma')
    +f('Máximo',money(V.mas),'sobrante + 10 %')+(V.cupo<V.mas-1?f('Máximo real hoy',money(V.cupo),'compras + 10 % menos lo ya facturado'):'')+f('Se va a facturar',money(V.seVa))
    +'<p class="nota">Las cuentas de arriba van a precio de compra. En Dataico lo ya facturado suma '+money(d.pesos.ventas)+'.</p>'}
  else{sob=T.sf[1];como=f('Compras a Colanta',money(T.c[1]))+f('− Devoluciones',money(T.nc[1]))+f('− Ya facturado',money(T.v[1]))+f('− En las neveras',money(T.nev[1]))+f('+ Ajuste',money(T.aj[1]),'productos con más salidas que compras')
@@ -637,8 +641,7 @@ function completar(G,inv){const u={};G.forEach(([t,s,q])=>{for(const k in q)u[k]
    while(r>0){let n=Math.min(r,Math.floor((tope-s)/P(k)));if(n<1){if(s>0){cerrar();continue}n=1}q[k]=(q[k]||0)+n;s+=n*P(k);r-=n}});
   cerrar()}
  return G}
-/* Hasta el 29-dic los borradores los crea la tarea de cada noche: crearlos aquí facturaría dos veces. */
-const SOLO_NOCHE=()=>hoy()<='2026-12-29',TXT_NOCHE='Hasta el 29 de diciembre los borradores se crean solos cada noche. Revísalos en Dataico.';
+function modoNoche(){const s=SOLO_NOCHE();$('manual').classList.toggle('noche',s);const n=$('noche');n.hidden=!s;n.textContent=TXT_NOCHE}
 function cerrarBoton(){const b=$('go');b.style.display='';b.disabled=true;b.className='go cerrado';b.textContent=TXT_NOCHE}
 function aviso(t){GR=[];const r=$('res');r.hidden=false;r.style.display='block';r.innerHTML=t;$('gx').hidden=true;$('go').style.display='none';if(SOLO_NOCHE())cerrarBoton()}
 function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
