@@ -78,22 +78,46 @@ details.avisos[open]>summary::after{transform:rotate(90deg)}
 .warn.bold{font-weight:700;font-size:15px}
 .warn.okk{background:color-mix(in srgb,var(--green) 14%,var(--card))}
 .row .tag{margin-left:6px}
+
+h1{font-size:26px!important;margin:14px 4px 8px!important}
+main{padding:0 12px}
+.seg{margin:0 0 8px}.seg button{min-height:38px;font-size:14px;padding:6px}
+.cap{margin:14px 12px 6px!important}
+.hero{gap:8px}.stat{padding:12px 14px}.stat strong{font-size:20px}.stat.full strong{font-size:28px!important}
+.stat small{margin-bottom:2px}
+.row{min-height:44px;padding:8px 14px}.item{padding:8px 14px}
+.state{margin:6px 14px 8px}
+.warn{margin-top:8px!important;padding:9px 14px}
+#sug,#sugb{display:none!important}
+#dlg{border:0;border-radius:18px;padding:0;max-width:420px;width:calc(100% - 32px);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+#dlg::backdrop{background:rgba(0,0,0,.45)}
+#dlg .dh{padding:18px 20px 6px;font-size:18px;font-weight:700}
+#dlg .dl{padding:4px 20px 8px}
+#dlg .dl div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:.5px solid var(--sep);font-size:15px}
+#dlg .dl div b{text-align:right}
+#dlg .dn{padding:0 20px 12px;font-size:13px;color:var(--ink2)}
+#dlg .db{display:flex;gap:8px;padding:0 16px 16px}
+#dlg .db button{flex:1;min-height:46px;border:0;border-radius:12px;font:inherit;font-weight:600;cursor:pointer;background:var(--fill);color:var(--blue)}
+#dlg .db button.ok{background:var(--blue);color:#fff}
 </style></head><body><main>
-<h1>Facturas</h1><p class="sub">Elige la cuenta, revisa lo que falta y acepta el grupo.</p>
+<h1>Facturas</h1>
 <div class="seg" id="seg" role="tablist" aria-label="Cuenta"><button role="tab" aria-selected="false" data-a="hugo">Hugo</button><button role="tab" aria-selected="false" data-a="gustavo">Tavo</button></div>
 
-<div class="cap" id="dcap">Datos del día</div>
+<div id="dstat"></div>
+<div class="seg sub" id="tabs" role="tablist" aria-label="Sección"><button data-s="grupo" class="on">Grupo</button><button data-s="cuentas">Cuentas</button><button data-s="nevera">Nevera</button><button data-s="informe">Informe</button></div>
+<section data-s="grupo"><div id="res"></div></section>
+<section data-s="cuentas" hidden><div class="cap" id="dcap">Datos del día</div>
 <div class="card" id="dcard">
- <div id="dstat"></div>
- <div id="inf"></div>
  <div class="row" id="rango" hidden><label for="desde">Desde</label><input type="date" id="desde" aria-label="Fecha desde la que se cuentan las compras"></div>
  <div id="dbody"></div>
- <div class="btns" id="dbtn" hidden><button class="chip" id="inf">Descargar informe (Excel)</button></div>
-</div>
-
+ <div class="btns" id="dbtn" hidden><button class="chip" id="infx">Descargar informe (Excel)</button></div>
+</div></section>
+<section data-s="nevera" hidden>
 <div class="cap" id="nevcap" hidden>Nevera por ruta</div>
 <div class="card" id="nev" hidden><div id="nevl"></div><div class="row fixed" id="nsf"><label>Sin facturar<span class="em">se actualiza al editar la nevera</span></label><span class="pre">$</span><span class="vbox" id="nsfv">0</span></div><div class="btns"><button class="chip" id="nevreset">Restablecer nevera</button></div></div>
 
+</section>
+<section data-s="informe" hidden><div id="inf"></div></section>
 <div hidden><div class="cap">Inventario de Dataico</div>
 <div class="card">
  <button class="drop" id="pick"><span class="ic" style="background:#007aff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></span><span id="fn">O sube un archivo del inventario</span></button>
@@ -110,11 +134,10 @@ details.avisos[open]>summary::after{transform:rotate(90deg)}
 </div>
 </div><div class="state" id="sug" hidden></div><div class="btns" id="sugb" hidden><button class="chip" id="usesug">Usar lo sugerido</button></div>
 <div id="msg"></div>
-<div id="res"></div>
 </main>
-<div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
+<dialog id="dlg"></dialog><div class="bar"><button class="go" id="go" disabled>Generar facturas</button></div>
 <script>
-var VERSION="2026-12-23g";
+var VERSION="2026-12-23h";
 /* Se actualiza sola: al abrir y al volver a la app compara con la versión publicada y se recarga si cambió. */
 function revisar(){fetch("./?nc="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VERSION="([^"]+)"/);
  if(m&&m[1]!==VERSION){if(typeof I==="undefined"||!Object.keys(I).length)location.reload();else window.__pend=1}}).catch(function(){})}
@@ -354,7 +377,7 @@ async function informe(){if(!CALC)return;const d=D[cuenta],T=CALC.T,wb=new Excel
  rs.getColumn(3).numFmt='$#,##0';rs.getColumn(2).alignment={horizontal:'right'};for(let r=t0+1;r<=lastR;r++)rs.getCell(r,2).numFmt='#,##0';
  [10,48,11,10,9,9,12,12,12,16,8,11].forEach((w,i)=>ws.getColumn(i+1).width=w);[34,22,16].forEach((w,i)=>rs.getColumn(i+1).width=w);
  return new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
-$('inf').onclick=async()=>{const b=$('inf'),t=b.textContent;b.disabled=true;try{entregar(await informe(),'informe '+ACC[cuenta]+' '+hoy()+'.xlsx')}catch(e){$('msg').innerHTML='<div class="err">Error en el informe: '+esc(e.message)+'</div>'}b.disabled=false;b.textContent=t};
+$('infx').onclick=async()=>{const b=$('infx'),t=b.textContent;b.disabled=true;try{entregar(await informe(),'informe '+ACC[cuenta]+' '+hoy()+'.xlsx')}catch(e){$('msg').innerHTML='<div class="err">Error en el informe: '+esc(e.message)+'</div>'}b.disabled=false;b.textContent=t};
 (async function init(){
  const m=location.hash.match(/[#&]k=([^&]+)/),mc=location.hash.match(/[#&]c=(hugo|gustavo)/);if(mc){cuenta=mc[1];try{localStorage.setItem('fx_cuenta',cuenta)}catch(e){}}if(m){try{localStorage.setItem('ic_clave',decodeURIComponent(m[1]))}catch(e){}history.replaceState(null,'',location.pathname+location.search)}
  await abrir(cuenta)})();
@@ -410,9 +433,8 @@ function armar(){if(BUSY||!CALC||SRC!=='calc'){return}
  GR=repartir(G,left);const g=GR[0],tot=GR.reduce((a,x)=>a+x.t,0);
  const sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA');
  r.style.display='block';
- r.innerHTML='<div class="cap">Por facturar</div><div class="hero"><div class="stat full"><small>Falta por facturar</small><strong>'+money(z.sin+z.con-ds-dc)+'</strong><span>'+GR.length+' grupos · ya hechos hoy: '+done.length+'</span></div></div>'
- +'<div class="cap">Siguiente grupo</div><div class="hero"><div class="stat full"><small>Este grupo</small><strong>'+money(g.t)+'</strong><span>'+g.it.length+' facturas</span></div><div class="stat"><small>Sin IVA</small><strong>'+money(sn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+sn.length+' facturas</span></div><div class="stat"><small>Con IVA</small><strong>'+money(cn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+cn.length+' facturas</span></div></div><div id="est"></div>'
- +(avisos.length?'<div class="warn" style="margin-top:12px">'+avisos.length+' avisos de existencias (productos sin stock suficiente).</div>':'');
+ r.innerHTML='<div class="hero"><div class="stat full"><small>Siguiente grupo · '+ACC[cuenta]+' · '+(done.length+1)+' de '+NGR+'</small><strong>'+money(g.t)+'</strong><span>'+g.it.length+' facturas · falta por facturar '+money(z.sin+z.con-ds-dc)+'</span></div><div class="stat"><small>Sin IVA</small><strong>'+money(sn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+sn.length+' facturas</span></div><div class="stat"><small>Con IVA</small><strong>'+money(cn.reduce((a,x)=>a+x[1],0))+'</strong><span>'+cn.length+' facturas</span></div></div><div id="est"></div>'
+ +(avisos.length?'<details class="avisos"><summary>'+avisos.length+' avisos de existencias</summary>'+avisos.map(a=>'<div class="avl">'+avisoTxt(a)+'</div>').join('')+'</details>':'');
  const b=$('go');b.disabled=false;b.className='go';b.textContent=cuenta==='gustavo'?'Aceptar y crear borradores':'Aceptar y descargar Excel'}
 function wkey(){return localStorage.getItem('fx_clave')||''}
 async function ghw(p,o={}){const r=await fetch('https://api.github.com'+p,{...o,headers:{Authorization:'Bearer '+wkey(),Accept:'application/vnd.github+json',...(o.headers||{})}});return r}
@@ -442,7 +464,11 @@ async function crear(g){
   const d=hecho();d.push(g.it);localStorage.setItem(hk(),JSON.stringify(d));
   BUSY=false;armar();est('✓ '+pr.hechas+' borradores creados (sin enviar a la DIAN). Tu mamá los revisa y envía.');return true}
  catch(e){BUSY=false;b.disabled=false;b.textContent='Aceptar y crear borradores';est('<span style="color:var(--red,#d00)">'+esc(e.message)+'</span>');return false}}
+function confirmar(g){return new Promise(ok=>{const T=cuenta==='gustavo',sn=g.it.filter(x=>x[0]!='Con IVA'),cn=g.it.filter(x=>x[0]=='Con IVA'),d=$('dlg');
+ d.innerHTML='<div class="dh">¿Confirmas este grupo?</div><div class="dl"><div><span>Cuenta</span><b>'+ACC[cuenta]+'</b></div><div><span>Dataico de</span><b>'+ACC[cuenta]+'</b></div><div><span>A nombre de</span><b>Gustavo Adolfo Vega Robles</b></div><div><span>Grupo</span><b>'+(hecho().length+1)+' de '+NGR+'</b></div><div><span>Facturas</span><b>'+g.it.length+' ('+sn.length+' sin IVA, '+cn.length+' con IVA)</b></div><div><span>Total</span><b>'+money(g.t)+'</b></div><div><span>Qué pasa</span><b>'+(T?'Se crean '+g.it.length+' borradores en el Dataico de Tavo':'Se descarga el Excel; no se crea nada en Dataico')+'</b></div></div><div class="dn">'+(T?'Son borradores: no se envían a la DIAN hasta que se revisen y se envíen.':'Los productos del grupo quedan descontados de lo que falta.')+'</div><div class="db"><button id="dno">Cancelar</button><button class="ok" id="dsi">Confirmar</button></div>';
+ d.onclose=()=>ok(d.returnValue==='si');$('dno').onclick=()=>d.close('no');$('dsi').onclick=()=>d.close('si');d.showModal()})}
 $('go').onclick=async()=>{if(!GR.length)return;const g=GR[0];
+ if(!(await confirmar(g)))return;
  if(cuenta==='gustavo'){await crear(g);return}
  const blob=await excel(g.it),f=new File([blob],'facturas Hugo '+(hecho().length+1)+'.xlsx',{type:blob.type});
  const d=hecho();d.push(g.it);localStorage.setItem(hk(),JSON.stringify(d));
@@ -451,4 +477,7 @@ $('go').onclick=async()=>{if(!GR.length)return;const g=GR[0];
  armar()};
 const _ref=refresh;refresh=function(){_ref();armar()};
 (function(){const m=location.hash.match(/[#&]w=([^&]+)/);if(m)localStorage.setItem('fx_clave',decodeURIComponent(m[1]))})();
+(function(){const bar=document.querySelector('.bar');
+ function sec(s){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));document.querySelectorAll('section[data-s]').forEach(x=>x.hidden=x.dataset.s!==s);bar.style.display=s==='grupo'?'':'none';window.scrollTo(0,0)}
+ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>sec(b.dataset.s));sec('grupo')})();
 </script></body></html>
